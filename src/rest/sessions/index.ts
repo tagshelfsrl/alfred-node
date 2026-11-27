@@ -15,11 +15,14 @@ export class Sessions {
   }
 
   /**
-   * Returns a session by ID.
+   * Returns a session by ID. The id is encoded before it is placed in the
+   * request path, so a value from an end user cannot change the endpoint.
    */
   async get(sessionId: string): Promise<GetSessionResult> {
+    if (typeof sessionId !== "string" || sessionId.trim() === "")
+      throw new Error("sessionId is required.");
     const resp = await this.client._http.get<GetSessionResult>(
-      `/api/deferred/detail/${sessionId}`
+      `/api/deferred/detail/${encodeURIComponent(sessionId)}`
     );
     return resp.data;
   }

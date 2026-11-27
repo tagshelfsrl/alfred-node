@@ -13,8 +13,10 @@ export class DataPoints {
    * @throws {HTTPError} Will throw an error if the HTTP request fails.
    */
   async getValues(fileId: string): Promise<DataPointResult[]> {
+    if (typeof fileId !== "string" || fileId.trim() === "")
+      throw new Error("fileId is required.");
     const response = await this.client._http.get<DataPointResult[]>(
-      `api/values/file/${fileId}`
+      `api/values/file/${encodeURIComponent(fileId)}`
     );
     return response.data;
   }
