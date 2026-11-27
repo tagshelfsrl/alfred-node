@@ -503,7 +503,7 @@ console.log("MIME type:", downloadResult.mimetype);
 console.log("Size:", downloadResult.buffer.length, "bytes");
 ```
 
-`originalName` is read from the `Content-Disposition` header: the `filename*=` form (percent-decoded) is preferred, then a quoted `filename="..."`, then a plain `filename=`. Quotes and anything after a `;` are removed. When the header is missing, `originalName` is an empty string and `mimetype` falls back to `application/octet-stream`.
+`originalName` is read from the `Content-Disposition` header: the `filename*=` form (percent-decoded) is preferred, then a quoted `filename="..."`, then a plain `filename=`. Quotes and anything after a `;` are removed. The name is then reduced to a bare file name: a `\` counts as `/`, only the last path segment is kept, control characters (such as a NUL or a line break) are removed, the result is trimmed, and `.`, `..` or an empty result becomes an empty string. Ordinary names (spaces, accents, dots, parentheses) are not changed. The name is still data that came from outside, so choose the folder yourself, for example with `path.join(downloadsFolder, name)`, and handle an empty name. When the header is missing, `originalName` is an empty string and `mimetype` falls back to `application/octet-stream`.
 
 ## Retrieve Data Points
 
@@ -821,7 +821,7 @@ get(id: string): Promise<GetSessionResult>;
 Retrieves a deferred session by its ID.
 
 ***Parameters***
-- `id`: The ID of the session to retrieve.
+- `id`: The ID of the session to retrieve. It must be a non-blank string, otherwise an `Error` ("sessionId is required.") is thrown before any request. The ID is percent-encoded before it goes into the request path, so a value that comes from an end user cannot change which endpoint is called.
 
 ***Returns***
 - A Promise that resolves to an object of type `GetSessionResult` with the following properties:
@@ -858,7 +858,7 @@ Uploads a local file to Alfred.
  
 - | Key       | Type | Description |
   |-----------| --- | --- |
-  | `file`      | File | Object containing the file buffer, original name, and mimetype.|
+  | `file`      | File | Object containing the file buffer, original name, and mimetype. In the file's part of the request, line breaks and double quotes in the name are written as `%0A`, `%0D` and `%22`; a `mimetype` that is not a well-formed MIME type (such as `application/pdf`) makes the call throw an `Error` before any request.|
   | `sessionId` | string | Session ID to link multiple files to a job.|
   | `metadata`  | any |  JSON object or JSON array of objects containing metadata fields for the file.|
   | `channel`   | string | Optional. Channel the file came through, for example `"api"`.|
@@ -933,7 +933,7 @@ get(id: string): Promise<FileDetails>;
 Retrieves detailed information about a file by its ID.
 
 ***Parameters***
-- `id`: The ID of the file to retrieve.
+- `id`: The ID of the file to retrieve. It must be a non-blank string, otherwise an `Error` ("fileId is required.") is thrown before any request. The ID is percent-encoded before it goes into the request path.
 
 ***Returns***
 - A Promise that resolves to an object of type `FileDetails` (also exported as the deprecated `File`). Fields marked `?` are left out when they have no value.
@@ -1006,7 +1006,7 @@ download(id: string): Promise<DownloadResult>;
 Downloads a file from Alfred by its ID.
 
 ***Parameters***
-- `id`: The ID of the file to download.
+- `id`: The ID of the file to download. It must be a non-blank string, otherwise an `Error` ("fileId is required.") is thrown before any request. The ID is percent-encoded before it goes into the request path.
 
 ***Returns***
 - A Promise that resolves to an object of type `DownloadResult` with the following properties:
@@ -1014,7 +1014,7 @@ Downloads a file from Alfred by its ID.
 | Key       | Type | Description |
 |-----------| --- | --- |
 | `buffer` | Buffer | File content as a Buffer |
-| `originalName` | string | File name from the `Content-Disposition` header (`filename*=` preferred, quotes removed); empty string when missing |
+| `originalName` | string | File name from the `Content-Disposition` header (`filename*=` preferred, quotes removed), reduced to a bare file name with no folders or control characters. It is still data from outside: choose the folder yourself. Empty string when missing or unusable |
 | `mimetype` | string | File MIME type; `application/octet-stream` when the header is missing |
 
 ---
