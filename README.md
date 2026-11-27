@@ -740,10 +740,12 @@ new AlfredClient(config: Configuration, auth: Auth, options?: ClientOptions);
 ```
 
 - `config`: the environment configuration (see [Client Configuration](#client-configuration)).
-- `auth`: the credentials (see [Authentication](#authentication)).
+- `auth`: the credentials (see [Authentication](#authentication)). If you pass more than one sign-in method, the API key is used first, then OAuth, then HMAC. The `ALFRED_API_KEY` environment variable is used as the API key only when you pass no credentials at all.
 - `options`: optional timeout and retry settings (see [Client Configuration](#client-configuration)).
 
 The constructor throws a `ConfigurationError` when no usable credentials are given or an option is invalid.
+
+Logging or serializing the client (for example with `console.log(client)` or `JSON.stringify(client)`) shows only its base URL, environment, sign-in method and version, never the API key, password, HMAC keys or access token.
 
 ### Client Configuration
 
@@ -764,10 +766,10 @@ interface ClientOptions {
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `timeout` | `60000` | How long a request may take, in milliseconds. `0` disables the timeout. When you leave it out, file uploads and downloads have no timeout; when you set it, it applies to every request. |
+| `timeout` | `60000` | How long a request may take, in milliseconds. `0` disables the timeout. When you leave it out, file uploads and downloads have no timeout; when you set it, it applies to every request. A `timeout` set on a single request, including `0`, takes precedence. |
 | `maxRetries` | `2` | How many times a read (`GET`) is tried again after a network error, a timeout, or an HTTP 429, 502, 503 or 504. `0` disables retries. Calls that create or change something are never retried. |
 
-Negative values are rejected with a `ConfigurationError`. Every request sends a `User-Agent: alfred-node/<version>` header. See [Error Handling](#error-handling) for details.
+Negative values are rejected with a `ConfigurationError`. Every request sends a `User-Agent: alfred-node/<version>` header. The client only talks to the host of the configured base URL: it follows a redirect only when it stays on the same scheme, host and port, and refuses any other redirect with a `RequestError`, so your credentials are never sent elsewhere. See [Error Handling](#error-handling) for details.
 
 ### Error Handling
 
@@ -784,7 +786,7 @@ Every error the client throws is an `AlfredError`, so a single `catch` can handl
 | 429 | `RateLimitError` | `retryAfter`: seconds to wait, when Alfred says so |
 | 500-599 | `ServerError` | `retryAfter`: seconds to wait, when Alfred says so |
 | any other | `HTTPError` | |
-| no answer | `RequestError` | `code`, such as `ECONNRESET` |
+| no answer, or a refused redirect to another host | `RequestError` | `code`, such as `ECONNRESET` |
 | timed out | `TimeoutError` (a `RequestError`) | `code` |
 
 All the status classes extend `HTTPError`, so existing code that checks `instanceof HTTPError` keeps working. Every `HTTPError` has:
