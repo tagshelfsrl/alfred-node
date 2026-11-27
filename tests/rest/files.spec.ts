@@ -286,4 +286,168 @@ describe("rest: files", () => {
     expect(result.originalName).toBe("");
     expect(result.mimetype).toBe("application/octet-stream");
   });
+
+  describe("ids in the request path", () => {
+    const hostile = "../../job/all?page=1#";
+    const encoded = "..%2F..%2Fjob%2Fall%3Fpage%3D1%23";
+
+    it("get encodes the id", async () => {
+      client._http.get = mockRequest(client, { data: { id: "x" } });
+      await files.get(hostile);
+      const url = (client._http.get as jest.Mock).mock.calls[0][0];
+      expect(url).toBe(`api/file/detail/${encoded}`);
+      expect(url.slice("api/file/detail/".length)).not.toMatch(/[?/#]/);
+    });
+
+    it("download encodes the id", async () => {
+      client._http.get = mockRequest(client, { data: "x", headers: {} });
+      await files.download(hostile);
+      const url = (client._http.get as jest.Mock).mock.calls[0][0];
+      expect(url).toBe(`api/file/download/${encoded}`);
+      expect(url.slice("api/file/download/".length)).not.toMatch(/[?/#]/);
+    });
+
+    it.each(
+      [
+        ["", " \t"],
+        [undefined, null],
+      ].flat()
+    )(
+      "get and download reject a blank id (%p) before any request",
+      async (id) => {
+        client._http.get = jest.fn();
+        await expect(files.get(id as any)).rejects.toThrow(
+          "fileId is required."
+        );
+        await expect(files.download(id as any)).rejects.toThrow(
+          "fileId is required."
+        );
+        expect(client._http.get).not.toHaveBeenCalled();
+      }
+    );
+
+    it("rejects a non-string id", async () => {
+      client._http.get = jest.fn();
+      await expect(files.get(5 as any)).rejects.toThrow("fileId is required.");
+      expect(client._http.get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("download file names", () => {
+    const name = (cd: string) => parseContentDispositionFilename(cd);
+
+    it("drops folders from an encoded name", () => {
+      expect(
+        name("attachment; filename*=UTF-8''..%2F..%2F.ssh%2Fauthorized_keys")
+      ).toBe("authorized_keys");
+    });
+    it("treats a backslash as a separator", () => {
+      expect(name('attachment; filename="..\\..\\evil.exe"')).toBe("evil.exe");
+    });
+    it("treats an escaped backslash as a separator", () => {
+      expect(name('attachment; filename="..\\\\..\\\\evil.exe"')).toBe(
+        "evil.exe"
+      );
+    });
+    it("drops a Windows drive path", () => {
+      expect(name('attachment; filename="C:\\Users\\x\\a.pdf"')).toBe("a.pdf");
+    });
+    it("removes NUL and line breaks", () => {
+      const result = name("attachment; filename*=UTF-8''a%00b%0D%0Ac.pdf");
+      expect(result).toBe("abc.pdf");
+      expect(result).not.toMatch(/[\x00-\x1f\x7f]/);
+      expect(name("attachment; filename*=UTF-8''a%7Fb.pdf")).toBe("ab.pdf");
+    });
+    it("removes control characters that would leave a dot name", () => {
+      expect(name("attachment; filename*=UTF-8''.%00.")).toBe("");
+    });
+    it("returns an empty string for dot names and separators only", () => {
+      expect(name("attachment; filename=.")).toBe("");
+      expect(name("attachment; filename=..")).toBe("");
+      expect(name("attachment; filename*=UTF-8''..%2F..")).toBe("");
+      expect(name('attachment; filename=" ../ "')).toBe("");
+      expect(name('attachment; filename="/"')).toBe("");
+      expect(name('attachment; filename="\\\\"')).toBe("");
+      expect(name('attachment; filename="   "')).toBe("");
+      expect(name('attachment; filename="a/"')).toBe("");
+    });
+    it("trims the name", () => {
+      expect(name('attachment; filename="  a.pdf  "')).toBe("a.pdf");
+    });
+    it("keeps ordinary names unchanged", () => {
+      expect(name('attachment; filename="My Report (final) v1.2.pdf"')).toBe(
+        "My Report (final) v1.2.pdf"
+      );
+      expect(name("attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf")).toBe(
+        "résumé.pdf"
+      );
+      expect(name("attachment; filename=.hidden")).toBe(".hidden");
+      expect(name("attachment; filename=a..b.txt")).toBe("a..b.txt");
+    });
+    it("download returns the bare name", async () => {
+      client._http.get = mockRequest(client, {
+        data: "x",
+        headers: {
+          "content-disposition": "attachment; filename*=UTF-8''..%2Fa.pdf",
+        },
+      });
+      expect((await files.download("1")).originalName).toBe("a.pdf");
+    });
+  });
+
+  describe("uploadFile file name and type", () => {
+    const upload = (file: any) =>
+      files.uploadFile({
+        sessionId: "s1",
+        file: { buffer: Buffer.from("DATA"), ...file },
+      });
+    const sentBody = () =>
+      (client._http.post as jest.Mock).mock.calls[0][1].getBuffer().toString();
+
+    it("keeps a hostile file name inside its own header line", async () => {
+      client._http.post = mockRequest(client, { data: { file_id: "a" } });
+      await upload({
+        originalName: 'a.pdf"; name="session_id\r\nX-Injected: 1',
+        mimetype: "application/pdf",
+      });
+      const body = sentBody();
+      const header = body
+        .split("\r\n")
+        .find((l: string) => l.includes("filename="));
+      expect(header).toBe(
+        'Content-Disposition: form-data; name="file"; filename="a.pdf%22; name=%22session_id%0D%0AX-Injected: 1"'
+      );
+      expect(body).not.toContain("\r\nX-Injected");
+      expect(body.match(/name="session_id"/g)).toHaveLength(1);
+    });
+
+    it("rejects a malformed MIME type before any request", async () => {
+      client._http.post = jest.fn();
+      await expect(
+        upload({
+          originalName: "a.pdf",
+          mimetype: "application/pdf\r\n\r\nINJECTED",
+        })
+      ).rejects.toThrow("not a valid MIME type");
+      expect(client._http.post).not.toHaveBeenCalled();
+    });
+
+    it("leaves a normal upload unchanged", async () => {
+      client._http.post = mockRequest(client, { data: { file_id: "a" } });
+      await upload({
+        originalName: "My Report (1).pdf",
+        mimetype: "application/pdf",
+      });
+      const body = sentBody();
+      expect(body).toContain(
+        'Content-Disposition: form-data; name="file"; filename="My Report (1).pdf"\r\nContent-Type: application/pdf\r\n\r\nDATA'
+      );
+    });
+
+    it("lets form-data pick a type when none is given", async () => {
+      client._http.post = mockRequest(client, { data: { file_id: "a" } });
+      await upload({ originalName: "a.txt" });
+      expect(sentBody()).toContain("Content-Type: text/plain");
+    });
+  });
 });
