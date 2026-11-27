@@ -1261,7 +1261,7 @@ createFromFile(payload: CreateClassificationFromFile): Promise<Classification>;
 
 ***Description***
 
-Classifies a file against the criteria in the request (`POST api/classify`, as multipart form data). Throws an `Error`, without sending a request, when the file buffer or its name is missing. The API decides the file type from the extension of the name.
+Classifies a file against the criteria in the request (`POST api/classify`, as multipart form data). Throws an `Error`, without sending a request, when the file buffer or its name is missing. The API decides the file type from the extension of the name. The file name is sent escaped (quotes and line breaks are encoded), and a malformed `mimetype` is refused with an `Error` before any request is made.
 
 ***Parameters***
 - `payload: CreateClassificationFromFile`:
