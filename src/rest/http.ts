@@ -92,15 +92,50 @@ export function isFileTransfer(config: InternalAxiosRequestConfig): boolean {
 }
 
 /**
- * Returns the timeout a request should use. A timeout the caller set on the request wins.
+ * Returns the timeout a request should use. The client's timeout is the axios instance default,
+ * so a per-request value (including 0) has already replaced it. A file transfer still carrying
+ * that default has no timeout, unless the client was given a timeout explicitly.
  */
 export function timeoutFor(
   config: InternalAxiosRequestConfig,
   settings: TransportSettings
 ): number | undefined {
-  if (config.timeout) return config.timeout;
-  if (!settings.timeoutExplicit && isFileTransfer(config)) return undefined;
-  return settings.timeout;
+  if (
+    !settings.timeoutExplicit &&
+    config.timeout === settings.timeout &&
+    isFileTransfer(config)
+  )
+    return 0;
+  return config.timeout;
+}
+
+/**
+ * Whether `target` (absolute, or relative to `baseURL`) has the same scheme, host and port as
+ * `baseURL`.
+ */
+export function isSameOrigin(baseURL: string, target: string): boolean {
+  const base = new URL(baseURL);
+  const next = new URL(target, base);
+  return (
+    base.protocol === next.protocol &&
+    base.hostname === next.hostname &&
+    base.port === next.port
+  );
+}
+
+/**
+ * Returns an axios `beforeRedirect` hook that refuses any redirect leaving the origin of
+ * `baseURL`, so credentials and request bodies are never sent to another host.
+ */
+export function refuseRedirectsOutside(baseURL: string) {
+  return (options: Record<string, any>): void => {
+    const target = String(options.href);
+    if (isSameOrigin(baseURL, target)) return;
+    const url = new URL(target, baseURL);
+    throw new Error(
+      `the redirect to another host (${url.origin}${url.pathname}) was refused`
+    );
+  };
 }
 
 /**
@@ -112,6 +147,8 @@ export function isRetryable(
   config: InternalAxiosRequestConfig
 ): boolean {
   if (err.code === AxiosError.ERR_CANCELED) return false;
+  // Redirect failures (refused, too many) will not go away by asking again
+  if (String(err.code).startsWith("ERR_FR_")) return false;
   // axios has already lower-cased the method and defaulted it to "get"
   if (config.method !== "get") return false;
   if (!err.response) return true;

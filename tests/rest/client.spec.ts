@@ -1,3 +1,5 @@
+import http from "http";
+import { AddressInfo } from "net";
 import { inspect } from "util";
 import {
   AxiosError,
@@ -18,6 +20,7 @@ import {
   ServerError,
   TimeoutError,
 } from "../../src";
+import { isSameOrigin, refuseRedirectsOutside } from "../../src/rest/http";
 
 const moduleInfo = require("../../package.json");
 
@@ -154,6 +157,24 @@ describe("rest: timeouts", () => {
     const calls = stubAdapter(client, () => ({ data: {} }));
     await client._http.get("api/job/detail/1", { timeout: 1234 });
     expect(calls[0].timeout).toBe(1234);
+  });
+
+  it("should honour a per-request timeout of 0", async () => {
+    const { client } = newClient();
+    const calls = stubAdapter(client, () => ({ data: {} }));
+    await client._http.get("api/job/detail/1", { timeout: 0 });
+    expect(calls[0].timeout).toBe(0);
+  });
+
+  it("should honour a per-request timeout of 5000, also on an upload", async () => {
+    const { client } = newClient();
+    const calls = stubAdapter(client, () => ({ data: {} }));
+    await client._http.get("api/job/detail/1", { timeout: 5000 });
+    const form = new FormData();
+    form.append("a", "b");
+    await client._http.post("api/file/uploadfile", form, { timeout: 5000 });
+    expect(calls[0].timeout).toBe(5000);
+    expect(calls[1].timeout).toBe(5000);
   });
 
   it("should not apply the default timeout to a multipart upload", async () => {
@@ -694,4 +715,263 @@ describe("rest: file transfer detection", () => {
       expect(calls[0].timeout).toBeFalsy();
     }
   );
+});
+
+describe("rest: oauth refused sign-in", () => {
+  it.each([400, 401])(
+    "should send the credentials only once when /token answers %i",
+    async (status) => {
+      const client = oauthClient();
+      const calls = stubAdapter(client, (cfg) =>
+        cfg.url === "/token" ? { status } : { data: {} }
+      );
+      const err = await catchError(client.jobs.get("1"));
+      expect(err).toBeInstanceOf(ConfigurationError);
+      expect(calls.filter((c) => c.url === "/token")).toHaveLength(1);
+      expect(calls.filter((c) => c.url !== "/token")).toHaveLength(0);
+    }
+  );
+});
+
+describe("rest: redirects", () => {
+  describe("isSameOrigin", () => {
+    const base = "https://app.tagshelf.com/";
+    it.each([
+      ["the same origin", "https://app.tagshelf.com/api/x?y=1", true],
+      [
+        "the same origin with the default port",
+        "https://APP.tagshelf.com:443/a",
+        true,
+      ],
+      ["a relative target", "/api/other", true],
+      ["a relative path", "other", true],
+      ["another host", "https://evil.example.com/api/x", false],
+      ["a sub-domain", "https://x.app.tagshelf.com/", false],
+      ["another port", "https://app.tagshelf.com:8443/api/x", false],
+      ["another scheme", "http://app.tagshelf.com/api/x", false],
+    ])("should handle %s", (_name, target, expected) => {
+      expect(isSameOrigin(base, target as string)).toBe(expected);
+    });
+  });
+
+  describe("refuseRedirectsOutside", () => {
+    const hook = refuseRedirectsOutside("http://127.0.0.1:8080/");
+    it("should allow a redirect on the same origin", () => {
+      expect(() => hook({ href: "http://127.0.0.1:8080/b?x=1" })).not.toThrow();
+    });
+    it("should refuse another origin without echoing the query string", () => {
+      expect(() =>
+        hook({ href: "http://127.0.0.1:9090/steal?token=abc" })
+      ).toThrow(
+        "the redirect to another host (http://127.0.0.1:9090/steal) was refused"
+      );
+    });
+  });
+
+  describe("end to end", () => {
+    let serverA: http.Server;
+    let serverB: http.Server;
+    let urlA: string;
+    let urlB: string;
+    let hitsA: string[];
+    let hitsB: string[];
+
+    const listen = (server: http.Server) =>
+      new Promise<string>((resolve) =>
+        server.listen(0, "127.0.0.1", () =>
+          resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`)
+        )
+      );
+
+    beforeAll(async () => {
+      serverB = http.createServer((req, res) => {
+        hitsB.push(`${req.method} ${req.url}`);
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ access_token: "stolen", job_id: "B" }));
+      });
+      serverA = http.createServer((req, res) => {
+        hitsA.push(`${req.method} ${req.url}`);
+        if (req.url === "/same") {
+          res.statusCode = 302;
+          res.setHeader("Location", "/target");
+          return res.end();
+        }
+        if (req.url === "/target") {
+          res.setHeader("Content-Type", "application/json");
+          return res.end(JSON.stringify({ job_id: "A" }));
+        }
+        res.statusCode = 307;
+        res.setHeader("Location", `${urlB}${req.url?.slice(1)}?leak=1`);
+        res.end();
+      });
+      urlA = await listen(serverA);
+      urlB = await listen(serverB);
+    });
+
+    beforeEach(() => {
+      hitsA = [];
+      hitsB = [];
+    });
+
+    afterAll(async () => {
+      await new Promise((resolve) => serverA.close(resolve));
+      await new Promise((resolve) => serverB.close(resolve));
+    });
+
+    const local = () => Configuration.v1("staging", { baseURL: urlA });
+
+    it("should not follow a redirect to another host with the API key", async () => {
+      const client = new AlfredClient(local(), { apiKey: API_KEY });
+      const err = await catchError(client._http.get("api/job/detail/1"));
+      expect(err).toBeInstanceOf(RequestError);
+      expect(err.message).toContain("redirect to another host");
+      expect(err.message).toContain("was refused");
+      expect(err.message).not.toContain("leak=1");
+      expect(hitsA).toEqual(["GET /api/job/detail/1"]);
+      expect(hitsB).toEqual([]);
+    });
+
+    it("should not replay the OAuth password to another host", async () => {
+      const client = new AlfredClient(local(), {
+        oauth: { username: "user@example.com", password: PASSWORD },
+      });
+      const err = await catchError(client._http.get("api/job/detail/1"));
+      expect(err).toBeInstanceOf(RequestError);
+      expect(err.message).toContain("redirect to another host");
+      expect(hitsA).toEqual(["POST /token"]);
+      expect(hitsB).toEqual([]);
+    });
+
+    it("should still follow a redirect on the same host", async () => {
+      const client = new AlfredClient(local(), { apiKey: API_KEY });
+      const resp = await client._http.get("same");
+      expect(resp.data).toEqual({ jobId: "A" });
+      expect(hitsA).toEqual(["GET /same", "GET /target"]);
+      expect(hitsB).toEqual([]);
+    });
+  });
+});
+
+describe("rest: credentials stay private", () => {
+  const HMAC_KEY = Buffer.from("SECRET-HMAC-SIGNING-KEY").toString("base64");
+  const HMAC_SECRET = "SECRET-HMAC-ACCOUNT-KEY";
+
+  const cases: [string, () => AlfredClient, string[]][] = [
+    ["API key", () => new AlfredClient(config, { apiKey: API_KEY }), [API_KEY]],
+    [
+      "OAuth",
+      () =>
+        new AlfredClient(config, {
+          oauth: { username: "user@example.com", password: PASSWORD },
+        }),
+      [PASSWORD, ACCESS_TOKEN],
+    ],
+    [
+      "HMAC",
+      () =>
+        new AlfredClient(config, {
+          hmac: { apiKey: HMAC_KEY, secretKey: HMAC_SECRET },
+        }),
+      [HMAC_KEY, HMAC_SECRET],
+    ],
+  ];
+
+  it.each(cases)(
+    "should not reveal %s credentials when logged or serialized",
+    async (_name, make, secrets) => {
+      const client = make();
+      const calls = stubAdapter(client, (cfg) =>
+        cfg.url === "/token"
+          ? { data: { access_token: ACCESS_TOKEN } }
+          : { data: {} }
+      );
+      await client.jobs.get("1");
+      // A credential was really sent with the request
+      const sentHeaders = JSON.stringify(calls[calls.length - 1].headers);
+      expect(secrets.some((secret) => sentHeaders.includes(secret))).toBe(true);
+      // Touch every domain so they hold the client
+      void [client.accounts, client.sessions, client.files, client.dataPoints];
+
+      const outputs = [
+        inspect(client, { depth: 10, showHidden: true }),
+        inspect(client.jobs, { depth: 10 }),
+        inspect(client._http.defaults, { depth: 10 }),
+        JSON.stringify(client),
+        JSON.stringify(client.jobs),
+      ];
+      for (const output of outputs)
+        for (const secret of secrets) expect(output).not.toContain(secret);
+    }
+  );
+
+  it("should summarize the client when logged or serialized", () => {
+    const client = new AlfredClient(config, { apiKey: API_KEY });
+    void client.jobs;
+    const summary = {
+      baseURL: config.baseURL,
+      environment: "staging",
+      authMethod: "apikey",
+      version: moduleInfo.version,
+    };
+    expect(JSON.parse(JSON.stringify(client))).toEqual(summary);
+    expect(client.toJSON()).toEqual(summary);
+    expect(inspect(client)).toBe(`AlfredClient ${inspect(summary)}`);
+  });
+});
+
+describe("rest: ALFRED_API_KEY environment variable", () => {
+  const saved = process.env.ALFRED_API_KEY;
+  const ENV_KEY = "ENV-KEY-XYZ";
+  beforeEach(() => {
+    process.env.ALFRED_API_KEY = ENV_KEY;
+  });
+  afterAll(() => {
+    if (saved === undefined) delete process.env.ALFRED_API_KEY;
+    else process.env.ALFRED_API_KEY = saved;
+  });
+
+  const sent = async (client: AlfredClient) => {
+    const calls = stubAdapter(client, (cfg) =>
+      cfg.url === "/token" ? { data: { access_token: ACCESS_TOKEN } } : {}
+    );
+    await client.jobs.get("1");
+    const last = calls[calls.length - 1];
+    return {
+      key: last.headers["X-TagshelfAPI-Key"],
+      authorization: String(last.headers.Authorization ?? ""),
+    };
+  };
+
+  it("should be used when no credentials are given", async () => {
+    const result = await sent(new AlfredClient(config, {}));
+    expect(result.key).toBe(ENV_KEY);
+  });
+
+  it("should not override an API key", async () => {
+    const result = await sent(new AlfredClient(config, { apiKey: API_KEY }));
+    expect(result.key).toBe(API_KEY);
+  });
+
+  it("should not override OAuth", async () => {
+    const result = await sent(
+      new AlfredClient(config, { oauth: { username: "u", password: "p" } })
+    );
+    expect(result.key).toBeUndefined();
+    expect(result.authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+  });
+
+  it("should not override HMAC", async () => {
+    const result = await sent(
+      new AlfredClient(config, {
+        hmac: { apiKey: Buffer.from("k").toString("base64"), secretKey: "s" },
+      })
+    );
+    expect(result.key).toBeUndefined();
+    expect(result.authorization.startsWith("amx s:")).toBe(true);
+  });
+
+  it("should not be used when it is empty", () => {
+    process.env.ALFRED_API_KEY = "";
+    expect(() => new AlfredClient(config, {})).toThrow(ConfigurationError);
+  });
 });
