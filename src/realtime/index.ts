@@ -56,19 +56,140 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null || Array.isArray(value);
 };
 
+// Node's hook for util.inspect (and so console.log).
+const INSPECT = Symbol.for("nodejs.util.inspect.custom");
+
+// How deep plain data attached to an error is copied.
+const MAX_DEPTH = 8;
+
+const scrubText = (text: string, secrets: string[]): string =>
+  secrets.reduce((result, secret) => result.split(secret).join(REDACTED), text);
+
+// Reads a property without letting a throwing getter escape.
+const read = (target: object, key: string): { value?: unknown } | undefined => {
+  try {
+    return { value: (target as Record<string, unknown>)[key] };
+  } catch {
+    return undefined;
+  }
+};
+
+// The text of a thrown value that is not an Error.
 const describe = (value: unknown): string => {
   if (typeof value === "string") return value;
   try {
     const json = JSON.stringify(value);
-    return json === undefined ? String(value) : json;
+    if (json !== undefined) return json;
   } catch {
+    // Circular or with a throwing getter: fall back to String().
+  }
+  try {
     return String(value);
+  } catch {
+    return "[a value that cannot be printed]";
   }
 };
 
+// A copy of plain data (strings, numbers, booleans, arrays, plain objects and
+// errors) with the secrets removed. Anything else, such as a request, socket
+// or transport event that could hold the connection URL, is dropped
+// (undefined).
+const copyData = (
+  value: unknown,
+  secrets: string[],
+  depth: number,
+  seen: Set<object>
+): unknown => {
+  if (typeof value === "string") return scrubText(value, secrets);
+  if (
+    value === null ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint"
+  ) {
+    return value;
+  }
+  if (value instanceof Error) {
+    return sanitizeError(value, secrets, depth + 1, seen);
+  }
+  if (!isPlainObject(value) || depth >= MAX_DEPTH) return undefined;
+  if (seen.has(value)) return "[Circular]";
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => copyData(item, secrets, depth + 1, seen));
+  }
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    const got = read(value, key);
+    if (!got) continue;
+    const item = copyData(got.value, secrets, depth + 1, seen);
+    if (item !== undefined) {
+      Object.defineProperty(copy, key, {
+        value: item,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+  }
+  return copy;
+};
+
+/**
+ * Builds a new Error from any thrown value with the secrets removed: the
+ * message, name and stack scrubbed, and a scrubbed copy of the plain data
+ * attached to it (`data`, `description`, `type`, `code`, `cause`...). The
+ * original is never handed out, so a property that cannot be rewritten
+ * (read-only, frozen, a throwing getter) cannot leak.
+ */
+const sanitizeError = (
+  value: unknown,
+  secrets: string[],
+  depth = 0,
+  seen: Set<object> = new Set()
+): Error => {
+  if (!(value instanceof Error)) {
+    return new Error(scrubText(describe(value), secrets));
+  }
+  if (seen.has(value)) return new Error("[Circular]");
+  seen.add(value);
+
+  const message = read(value, "message")?.value;
+  const error = new Error(
+    typeof message === "string" ? scrubText(message, secrets) : ""
+  );
+  const name = read(value, "name")?.value;
+  if (typeof name === "string") error.name = scrubText(name, secrets);
+  const stack = read(value, "stack")?.value;
+  error.stack =
+    typeof stack === "string"
+      ? scrubText(stack, secrets)
+      : `${error.name}: ${error.message}`;
+
+  for (const key of Object.getOwnPropertyNames(value)) {
+    if (key === "message" || key === "name" || key === "stack") continue;
+    const got = read(value, key);
+    if (!got) continue;
+    const copy = copyData(got.value, secrets, depth, seen);
+    if (copy !== undefined) {
+      Object.defineProperty(error, key, {
+        value: copy,
+        enumerable: key !== "cause",
+        writable: true,
+        configurable: true,
+      });
+    }
+  }
+  return error;
+};
+
 export class AlfredRealTimeClient {
-  private readonly socket: Socket;
-  private readonly secrets: string[];
+  // ECMAScript private fields: they hold the API key (the socket keeps it in
+  // its connection query) and never show up when the client is inspected,
+  // logged or serialised.
+  readonly #socket: Socket;
+  readonly #secrets: string[];
+  readonly #realTimeURL: string;
   private readonly subscriptions = new Map<string, RealtimeCallback<any>[]>();
   private readonly errorCallbacks: RealtimeErrorHandler[] = [];
   private readonly connectCallbacks: RealtimeEventHandler[] = [];
@@ -89,13 +210,14 @@ export class AlfredRealTimeClient {
    */
   constructor(config: ClientConfiguration, apiKey: string) {
     const key = apiKey ?? "";
-    this.secrets = Array.from(new Set([key, encodeURIComponent(key)]))
+    this.#secrets = Array.from(new Set([key, encodeURIComponent(key)]))
       .filter((secret) => secret.length > 0)
       .sort((a, b) => b.length - a.length);
+    this.#realTimeURL = scrubText(String(config.realTimeURL), this.#secrets);
 
     try {
       // Connect to realtime server and provide API key
-      this.socket = io(config.realTimeURL, { query: { apiKey } });
+      this.#socket = io(config.realTimeURL, { query: { apiKey } });
     } catch (err) {
       throw this.redact(err);
     }
@@ -103,17 +225,17 @@ export class AlfredRealTimeClient {
     // One listener per stream for the lifetime of the client; subscriptions
     // are dispatched from here by the payload's event name.
     for (const stream of STREAMS) {
-      this.socket.on(stream, (data: unknown) => this.dispatch(stream, data));
+      this.#socket.on(stream, (data: unknown) => this.dispatch(stream, data));
     }
 
-    this.socket.on("connect", () => {
+    this.#socket.on("connect", () => {
       for (const waiter of Array.from(this.waiters)) waiter.connected();
       for (const callback of this.connectCallbacks.slice()) {
         this.invoke(callback);
       }
     });
 
-    this.socket.on("disconnect", (reason: string) => {
+    this.#socket.on("disconnect", (reason: string) => {
       for (const callback of this.disconnectCallbacks.slice()) {
         this.invoke(callback, reason);
       }
@@ -121,9 +243,9 @@ export class AlfredRealTimeClient {
 
     // Never close the socket or throw here: socket.io keeps reconnecting
     // unless the server refused the connection.
-    this.socket.on("connect_error", (err: unknown) => {
+    this.#socket.on("connect_error", (err: unknown) => {
       const error = this.redact(err);
-      const gaveUp = !this.socket.active;
+      const gaveUp = !this.#socket.active;
       const waiting = this.waiters.size > 0;
       if (gaveUp) {
         for (const waiter of Array.from(this.waiters)) waiter.failed(error);
@@ -139,13 +261,13 @@ export class AlfredRealTimeClient {
       }
     });
 
-    this.socket.io.on("reconnect_attempt", (attempt: number) => {
+    this.#socket.io.on("reconnect_attempt", (attempt: number) => {
       for (const callback of this.reconnectAttemptCallbacks.slice()) {
         this.invoke(callback, attempt);
       }
     });
 
-    this.socket.io.on("reconnect", (attempt: number) => {
+    this.#socket.io.on("reconnect", (attempt: number) => {
       for (const callback of this.reconnectCallbacks.slice()) {
         this.invoke(callback, attempt);
       }
@@ -154,7 +276,17 @@ export class AlfredRealTimeClient {
 
   /** Whether the client is connected to the real-time server right now. */
   get connected(): boolean {
-    return this.socket.connected;
+    return this.#socket.connected;
+  }
+
+  /** A safe summary of the client, without the API key. */
+  toJSON(): { realTimeURL: string; connected: boolean } {
+    return { realTimeURL: this.#realTimeURL, connected: this.connected };
+  }
+
+  /** What `util.inspect` and `console.log` print: the safe summary. */
+  [INSPECT](): { realTimeURL: string; connected: boolean } {
+    return this.toJSON();
   }
 
   /**
@@ -287,8 +419,8 @@ export class AlfredRealTimeClient {
    * @param timeoutMs - How long to wait, in milliseconds. Defaults to 10000.
    */
   waitUntilConnected(timeoutMs = 10000): Promise<void> {
-    if (this.socket.connected) return Promise.resolve();
-    if (!this.socket.active) {
+    if (this.#socket.connected) return Promise.resolve();
+    if (!this.#socket.active) {
       return Promise.reject(
         new Error(
           "The real-time client is not connecting: it was disconnected or the server refused the connection."
@@ -325,7 +457,7 @@ export class AlfredRealTimeClient {
    * are rejected.
    */
   disconnect(): void {
-    this.socket.close();
+    this.#socket.close();
     const error = new Error("The real-time client was disconnected.");
     for (const waiter of Array.from(this.waiters)) waiter.failed(error);
   }
@@ -418,42 +550,8 @@ export class AlfredRealTimeClient {
     }
   }
 
-  private scrub(text: string): string {
-    return this.secrets.reduce(
-      (result, secret) => result.split(secret).join(REDACTED),
-      text
-    );
-  }
-
-  // Returns the value as an Error with the API key removed from it.
+  // Returns a new Error built from the value, with the API key removed.
   private redact(value: unknown): Error {
-    const error =
-      value instanceof Error ? value : new Error(this.scrub(describe(value)));
-    if (this.secrets.length > 0) this.scrubError(error, new Set());
-    return error;
-  }
-
-  // Removes the API key from an error's text, in place. Objects that are not
-  // plain data or errors (requests, sockets, transport events) can hold the
-  // connection URL and are removed.
-  private scrubError(target: object, seen: Set<object>) {
-    if (seen.has(target)) return;
-    seen.add(target);
-    const record = target as Record<string, unknown>;
-    for (const key of Object.getOwnPropertyNames(target)) {
-      const value = record[key];
-      try {
-        if (typeof value === "string") {
-          const scrubbed = this.scrub(value);
-          if (scrubbed !== value) record[key] = scrubbed;
-        } else if (value instanceof Error || isPlainObject(value)) {
-          this.scrubError(value, seen);
-        } else if (value !== null && typeof value === "object") {
-          delete record[key];
-        }
-      } catch {
-        // A read-only property: leave it.
-      }
-    }
+    return sanitizeError(value, this.#secrets);
   }
 }

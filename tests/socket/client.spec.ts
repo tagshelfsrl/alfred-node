@@ -14,6 +14,7 @@ import { EventType } from "../../src/config/constants";
 import { JobEvent, FileEvent } from "../../src/realtime/types";
 import { mockFileEvent, mockJobEvent } from "../mock-utils";
 import * as realtime from "../../src/realtime";
+import { inspect } from "util";
 
 // Mock Socket IO client library
 jest.mock("socket.io-client");
@@ -589,55 +590,56 @@ describe("realtime: alfred realtime client", () => {
       );
     });
 
-    it("works without an API key and leaves errors untouched", () => {
+    it("works without an API key and still hands out a copy", () => {
       const client = new AlfredRealTimeClient(config, undefined as any);
       const onConnectError = jest.fn();
       client.onConnectError(onConnectError);
       const err: any = new Error("xhr poll error");
-      const context = new (class Request {})();
-      err.context = context;
-
-      __connectError(err);
-
-      expect(onConnectError.mock.calls[0][0]).toBe(err);
-      expect(err.context).toBe(context);
-      expect(err.message).toBe("xhr poll error");
-    });
-
-    it("leaves an error without the key in it as it is", () => {
-      const client = new AlfredRealTimeClient(config, apiKey);
-      const onConnectError = jest.fn();
-      client.onConnectError(onConnectError);
-      const err: any = new Error("timeout");
-      err.type = "TransportError";
-      err.code = 5;
-      err.missing = null;
-      err.self = err; // a cycle
-      err.data = [{ message: "refused" }];
+      err.context = new (class Request {})();
 
       __connectError(err);
 
       const received = onConnectError.mock.calls[0][0];
-      expect(received).toBe(err);
-      expect(received.message).toBe("timeout");
-      expect(received.type).toBe("TransportError");
-      expect(received.code).toBe(5);
-      expect(received.missing).toBeNull();
-      expect(received.data).toEqual([{ message: "refused" }]);
+      expect(received).not.toBe(err);
+      expect(received.message).toBe("xhr poll error");
+      expect(received.context).toBeUndefined();
     });
 
-    it("keeps read-only properties it cannot change", () => {
+    it("copies the plain data of an error without the key in it", () => {
       const client = new AlfredRealTimeClient(config, apiKey);
       const onConnectError = jest.fn();
       client.onConnectError(onConnectError);
-      const err = new Error("failed");
-      Object.defineProperty(err, "url", {
-        value: `http://x/?apiKey=${apiKey}`,
-        writable: false,
-      });
+      const err: any = new Error("timeout");
+      err.name = "TransportError";
+      err.type = "TransportError";
+      err.code = 5;
+      err.big = BigInt(7);
+      err.flag = true;
+      err.missing = null;
+      err.handler = () => undefined;
+      err.self = err; // a cycle through the error
+      const data: any = { message: "refused", list: [1, "two"] };
+      data.loop = data; // a cycle through plain data
+      err.data = [data];
 
-      expect(() => __connectError(err)).not.toThrow();
-      expect(onConnectError).toHaveBeenCalledTimes(1);
+      __connectError(err);
+
+      const received = onConnectError.mock.calls[0][0];
+      expect(received).not.toBe(err);
+      expect(received).toBeInstanceOf(Error);
+      expect(received.name).toBe("TransportError");
+      expect(received.message).toBe("timeout");
+      expect(received.stack).toBe(err.stack);
+      expect(received.type).toBe("TransportError");
+      expect(received.code).toBe(5);
+      expect(received.big).toBe(BigInt(7));
+      expect(received.flag).toBe(true);
+      expect(received.missing).toBeNull();
+      expect(received.handler).toBeUndefined();
+      expect(received.self.message).toBe("[Circular]");
+      expect(received.data).toEqual([
+        { message: "refused", list: [1, "two"], loop: "[Circular]" },
+      ]);
     });
 
     it("turns thrown values that are not errors into errors", () => {
@@ -747,6 +749,256 @@ describe("realtime: alfred realtime client", () => {
       __emit("file_event", { ...removeTagBefore(), new_tag_id: "b" });
 
       expect(removed).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("the API key never leaves the client", () => {
+    const encodedKey = encodeURIComponent(apiKey);
+    const leaks = (text: string) =>
+      text.includes(apiKey) || text.includes(encodedKey);
+
+    // Everything a caller could print or serialise from an error.
+    const exposed = (err: Error) => {
+      const own: Record<string, unknown> = {};
+      for (const key of Object.getOwnPropertyNames(err)) {
+        own[key] = (err as any)[key];
+      }
+      return [
+        inspect(err, { depth: 10, showHidden: true }),
+        JSON.stringify(own),
+        String(err),
+      ].join("\n");
+    };
+
+    const connectErrorOf = (err: unknown): Error => {
+      const client = new AlfredRealTimeClient(config, apiKey);
+      const onConnectError = jest.fn();
+      client.onConnectError(onConnectError);
+      __connectError(err as Error);
+      expect(onConnectError).toHaveBeenCalledTimes(1);
+      return onConnectError.mock.calls[0][0];
+    };
+
+    const thrownErrorOf = (value: unknown): Error => {
+      const client = new AlfredRealTimeClient(config, apiKey);
+      const errors: Error[] = [];
+      client.onError((err) => errors.push(err));
+      client.onJobEvent(() => {
+        throw value;
+      });
+      __emit("job_event", mockJobEvent());
+      expect(errors).toHaveLength(1);
+      return errors[0];
+    };
+
+    it("removes it from a read-only, non-configurable property", () => {
+      const err = new Error("failed");
+      Object.defineProperty(err, "url", {
+        value: `http://x/?apiKey=${encodedKey}`,
+        writable: false,
+        configurable: false,
+        enumerable: true,
+      });
+      Object.defineProperty(err, "message", {
+        value: `failed for ${apiKey}`,
+        writable: false,
+        configurable: false,
+      });
+
+      const received: any = connectErrorOf(err);
+
+      expect(received).not.toBe(err);
+      expect(received.message).toBe("failed for [redacted]");
+      expect(received.url).toBe("http://x/?apiKey=[redacted]");
+      expect(leaks(exposed(received))).toBe(false);
+      expect(leaks(exposed(err))).toBe(true); // the original is untouched
+    });
+
+    it("removes it from a frozen error", () => {
+      const err: any = new Error(`refused ${apiKey}`);
+      err.data = { url: `http://x/?apiKey=${encodedKey}` };
+      err.stack = `Error: refused ${apiKey}\n    at http://x/?apiKey=${encodedKey}`;
+      Object.freeze(err);
+
+      const received: any = connectErrorOf(err);
+
+      expect(received.data).toEqual({ url: "http://x/?apiKey=[redacted]" });
+      expect(received.stack).toBe(
+        "Error: refused [redacted]\n    at http://x/?apiKey=[redacted]"
+      );
+      expect(leaks(exposed(received))).toBe(false);
+    });
+
+    it("survives getters that throw and drops what it cannot read", () => {
+      const err = new Error(`bad ${apiKey}`);
+      Object.defineProperty(err, "context", {
+        get() {
+          throw new Error(`getter ${apiKey}`);
+        },
+        enumerable: true,
+      });
+      const data = { ok: `fine ${apiKey}` };
+      Object.defineProperty(data, "secret", {
+        get() {
+          throw new Error("unreadable");
+        },
+        enumerable: true,
+      });
+      (err as any).data = data;
+      Object.defineProperty(err, "name", {
+        get() {
+          throw new Error("no name");
+        },
+      });
+
+      const received: any = connectErrorOf(err);
+
+      expect(received.message).toBe("bad [redacted]");
+      expect(received.name).toBe("Error");
+      expect(received).not.toHaveProperty("context");
+      expect(received.data).toEqual({ ok: "fine [redacted]" });
+      expect(leaks(exposed(received))).toBe(false);
+    });
+
+    it("rebuilds an error whose message and stack are not strings", () => {
+      const err = new Error("x");
+      Object.defineProperty(err, "message", {
+        get() {
+          throw new Error(apiKey);
+        },
+      });
+      Object.defineProperty(err, "stack", { value: undefined });
+      Object.defineProperty(err, "name", { value: 42 });
+
+      const received = connectErrorOf(err);
+
+      expect(received.message).toBe("");
+      expect(received.name).toBe("Error");
+      expect(received.stack).toBe("Error: ");
+      expect(leaks(exposed(received))).toBe(false);
+    });
+
+    it("sanitises a nested cause and keeps the error's name", () => {
+      const root = new Error(`root ${apiKey}`);
+      const middle: any = new Error(`middle ${encodedKey}`);
+      middle.cause = root;
+      middle.data = { key: apiKey };
+      const err: any = new Error("top");
+      err.cause = middle;
+      err.name = `TransportError ${apiKey}`;
+      err.description = new Error(`described ${apiKey}`);
+
+      const received: any = connectErrorOf(err);
+
+      expect(received.name).toBe("TransportError [redacted]");
+      expect(received.cause).toBeInstanceOf(Error);
+      expect(received.cause).not.toBe(middle);
+      expect(received.cause.message).toBe("middle [redacted]");
+      expect(received.cause.data).toEqual({ key: "[redacted]" });
+      expect(received.cause.cause.message).toBe("root [redacted]");
+      expect(received.description.message).toBe("described [redacted]");
+      expect(leaks(exposed(received))).toBe(false);
+    });
+
+    it("drops data nested too deeply", () => {
+      let deep: any = { key: apiKey };
+      for (let i = 0; i < 20; i++) deep = { next: deep };
+      const err: any = new Error("deep");
+      err.data = deep;
+
+      const received: any = connectErrorOf(err);
+
+      expect(received.data.next).toBeDefined();
+      expect(leaks(exposed(received))).toBe(false);
+    });
+
+    it("builds an error from a value that is not an error", () => {
+      const values: unknown[] = [
+        `plain ${apiKey}`,
+        { url: `http://x/?apiKey=${encodedKey}` },
+        {
+          toJSON() {
+            throw new Error("no json");
+          },
+          toString() {
+            throw new Error("no string");
+          },
+        },
+      ];
+      const received = values.map(thrownErrorOf);
+
+      expect(received.map((e) => e.message)).toEqual([
+        "plain [redacted]",
+        '{"url":"http://x/?apiKey=[redacted]"}',
+        "[a value that cannot be printed]",
+      ]);
+      for (const err of received) {
+        expect(err).toBeInstanceOf(Error);
+        expect(leaks(exposed(err))).toBe(false);
+      }
+
+      const connect = connectErrorOf(`connect ${apiKey}`);
+      expect(connect.message).toBe("connect [redacted]");
+    });
+
+    it("keeps it out of console.error output", () => {
+      const client = new AlfredRealTimeClient(config, apiKey);
+      const err = Object.freeze(new Error(`refused ${apiKey}`));
+      __connectError(err, false);
+
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const printed = errorSpy.mock.calls[0]
+        .map((arg: unknown) => inspect(arg, { depth: 10, showHidden: true }))
+        .join(" ");
+      expect(leaks(printed)).toBe(false);
+      expect(client.connected).toBe(false);
+    });
+
+    it("keeps it out of the inspected and serialised client", () => {
+      const client = new AlfredRealTimeClient(config, apiKey);
+      client.onJobEvent(jest.fn());
+      // The socket holds the key, as the real one does.
+      expect(leaks(inspect(socket, { depth: 10, showHidden: true }))).toBe(
+        true
+      );
+
+      const outputs = () => [
+        inspect(client, { depth: 10, showHidden: true }),
+        inspect(client),
+        inspect({ client }, { depth: 10 }),
+        JSON.stringify(client),
+        JSON.stringify({ client }),
+        String(Object.keys(client)),
+      ];
+
+      for (const text of outputs()) expect(leaks(text)).toBe(false);
+      expect(JSON.parse(JSON.stringify(client))).toEqual({
+        realTimeURL: config.realTimeURL,
+        connected: false,
+      });
+      expect(inspect(client)).toBe(
+        "{ realTimeURL: 'http://localhost:5000', connected: false }"
+      );
+
+      __connect();
+      for (const text of outputs()) expect(leaks(text)).toBe(false);
+      expect(client.toJSON()).toEqual({
+        realTimeURL: config.realTimeURL,
+        connected: true,
+      });
+    });
+
+    it("removes the key from a connection address that contains it", () => {
+      const client = new AlfredRealTimeClient(
+        Configuration.v1("staging", {
+          realTimeURL: `http://localhost:5000/?apiKey=${encodedKey}`,
+        }),
+        apiKey
+      );
+
+      expect(client.toJSON().realTimeURL).toBe(
+        "http://localhost:5000/?apiKey=[redacted]"
+      );
     });
   });
 });

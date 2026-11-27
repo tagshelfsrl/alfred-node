@@ -41,13 +41,19 @@ export const socket = {
     socket.connected = false;
     socket.active = false;
   }),
+  // Like the real client, the socket keeps the connection URL and options
+  // (and so the API key in the query).
   io: {
     on: managerEmitter.on,
     off: managerEmitter.off,
+    uri: "",
+    opts: {} as Record<string, any>,
   },
 };
 
-export const io = jest.fn(() => {
+export const io = jest.fn((uri?: string, opts?: Record<string, any>) => {
+  socket.io.uri = `${uri}?apiKey=${encodeURIComponent(opts?.query?.apiKey)}`;
+  socket.io.opts = opts ?? {};
   socketEmitter.handlers.clear();
   managerEmitter.handlers.clear();
   socket.connected = false;
