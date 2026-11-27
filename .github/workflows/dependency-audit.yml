@@ -1,0 +1,31 @@
+name: Dependency audit
+
+on:
+  pull_request:
+    branches:
+      - master
+      - development
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout alfred-node
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # What customers install with the library: any known vulnerability fails.
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev
+
+      # Tooling used only to build and test: high and critical fail.
+      - name: Audit development dependencies
+        run: npm audit --audit-level=high

@@ -117,7 +117,10 @@ export class Files {
       originalName: parseContentDispositionFilename(
         resp.headers["content-disposition"]
       ),
-      mimetype: resp.headers["content-type"] || "application/octet-stream",
+      // Newer axios types a header as string, number, list or object.
+      mimetype: String(
+        resp.headers["content-type"] || "application/octet-stream"
+      ),
     };
   }
 
