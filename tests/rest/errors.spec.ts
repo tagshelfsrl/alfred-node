@@ -376,3 +376,21 @@ describe("errors: helpers and edge cases", () => {
     expect(err.method).toBeUndefined();
   });
 });
+
+describe("errors: hostile bodies", () => {
+  it("should turn a 2 MB body of tags into a capped message quickly", () => {
+    const body = "<script>".repeat(262144);
+    expect(body.length).toBe(2097152);
+    const start = Date.now();
+    const message = extractErrorMessage(body, 500, "Internal Server Error");
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(message.length).toBeLessThanOrEqual(300);
+  });
+
+  it("should cap a 2 MB plain text body at 300 characters", () => {
+    const start = Date.now();
+    const message = extractErrorMessage("a ".repeat(1048576), 500);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(message.length).toBe(300);
+  });
+});

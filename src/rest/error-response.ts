@@ -23,6 +23,12 @@ export const MAX_MESSAGE_LENGTH = 300;
 /** Longest wait, in seconds, the client honours from a `Retry-After` header. */
 export const MAX_RETRY_AFTER_SECONDS = 30;
 
+/**
+ * Longest part of a server answer that is looked at. Cutting before any regular expression runs
+ * keeps a huge or hostile body from stalling the process.
+ */
+export const MAX_RAW_TEXT_LENGTH = 4096;
+
 const MESSAGE_KEYS = [
   "message",
   "Message",
@@ -56,7 +62,7 @@ export function decodeBody(body: unknown): unknown {
 }
 
 function cleanText(text: string): string {
-  let result = text;
+  let result = text.slice(0, MAX_RAW_TEXT_LENGTH);
   if (/<[a-z!/][^>]*>/i.test(result)) {
     result = result
       .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ")
