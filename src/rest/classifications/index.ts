@@ -1,4 +1,5 @@
 import FormData from "form-data";
+import { escapeMultipartFilename, safeMimeType } from "../../utils/multipart";
 import { AlfredClient } from "../index";
 import {
   Classification,
@@ -59,10 +60,13 @@ export class Classifications {
         "file.originalName is required: the API reads the file type from its extension."
       );
 
+    // Validate before building the request: a malformed type throws here
+    const contentType = safeMimeType(payload.file.mimetype);
+
     const formData = new FormData();
     formData.append("file", payload.file.buffer, {
-      filename: payload.file.originalName,
-      contentType: payload.file.mimetype,
+      filename: escapeMultipartFilename(payload.file.originalName),
+      contentType,
     });
     formData.append("tags", JSON.stringify(payload.tags));
     if (payload.correlationId)

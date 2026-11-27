@@ -124,6 +124,69 @@ describe("rest: classifications", () => {
     expect(client._http.post).not.toHaveBeenCalled();
   });
 
+  it("should keep a hostile file name inside the file part's header line", async () => {
+    client._http.post = mockRequest(client, { data: queued });
+
+    await classifications.createFromFile({
+      file: {
+        buffer: Buffer.from("x"),
+        originalName: 'a.pdf"; name="session_id\r\nX-Injected: 1',
+      },
+      tags,
+    });
+
+    const form = (client._http.post as jest.Mock).mock.calls[0][1] as FormData;
+    const raw = form.getBuffer().toString();
+    expect(raw.split("\r\n").some((l) => l.startsWith("X-Injected"))).toBe(
+      false
+    );
+    expect(raw.match(/; name="file"/g)).toHaveLength(1);
+    expect(raw).not.toContain('name="session_id"');
+    expect(raw).toContain(
+      'filename="a.pdf%22; name=%22session_id%0D%0AX-Injected: 1"'
+    );
+  });
+
+  it("should reject a malformed MIME type before any request", async () => {
+    client._http.post = mockRequest(client, { data: queued });
+
+    await expect(
+      classifications.createFromFile({
+        file: {
+          buffer: Buffer.from("x"),
+          originalName: "a.pdf",
+          mimetype: "application/pdf\r\n\r\nINJECTED",
+        },
+        tags,
+      })
+    ).rejects.toThrow("MIME");
+    expect(client._http.post).not.toHaveBeenCalled();
+  });
+
+  it("should send a normal name and type unchanged, and work without a type", async () => {
+    client._http.post = mockRequest(client, { data: queued });
+
+    await classifications.createFromFile({
+      file: {
+        buffer: Buffer.from("x"),
+        originalName: "doc.pdf",
+        mimetype: "application/pdf",
+      },
+      tags,
+    });
+    await classifications.createFromFile({
+      file: { buffer: Buffer.from("x"), originalName: "doc.txt" },
+      tags,
+    });
+
+    const calls = (client._http.post as jest.Mock).mock.calls;
+    const withType = (calls[0][1] as FormData).getBuffer().toString();
+    expect(withType).toContain('filename="doc.pdf"');
+    expect(withType).toContain("Content-Type: application/pdf");
+    const without = (calls[1][1] as FormData).getBuffer().toString();
+    expect(without).toContain('filename="doc.txt"');
+  });
+
   it("should get a completed classification", async () => {
     client._http.get = mockRequest(client, {
       data: {
