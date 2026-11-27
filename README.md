@@ -825,7 +825,7 @@ try {
 }
 ```
 
-The API key is sent in the connection URL, so the SDK removes it (as `[redacted]`) from every error it hands to you. When a connection is refused and you have neither an `onConnectError` callback nor a pending `waitUntilConnected`, the SDK writes the error with `console.error`. Because events sent while the client is disconnected are not replayed, re-check the state of the jobs you follow in `onReconnect` (with `client.jobs.get()`).
+The API key is sent to the events server in the connection address (that is how that server authenticates you), so do not log that address. The errors the client hands to you or prints, and the client object itself (when logged, inspected or serialised with `JSON.stringify`), never contain the key: it is replaced with `[redacted]`. When a connection is refused and you have neither an `onConnectError` callback nor a pending `waitUntilConnected`, the SDK writes the error with `console.error`. Because events sent while the client is disconnected are not replayed, re-check the state of the jobs you follow in `onReconnect` (with `client.jobs.get()`).
 
 ### Errors in Callbacks
 
