@@ -166,16 +166,48 @@ describe("rest: timeouts", () => {
     expect(calls[0].timeout).toBe(0);
   });
 
-  it("should honour a per-request timeout of 5000, also on an upload", async () => {
-    const { client } = newClient();
-    const calls = stubAdapter(client, () => ({ data: {} }));
-    await client._http.get("api/job/detail/1", { timeout: 5000 });
-    const form = new FormData();
-    form.append("a", "b");
-    await client._http.post("api/file/uploadfile", form, { timeout: 5000 });
-    expect(calls[0].timeout).toBe(5000);
-    expect(calls[1].timeout).toBe(5000);
-  });
+  it.each([5000, 60000])(
+    "should honour a per-request timeout of %i on uploads and downloads",
+    async (timeout) => {
+      const { client } = newClient();
+      const calls = stubAdapter(client, () => ({ data: {} }));
+      const form = new FormData();
+      form.append("a", "b");
+      await client._http.post("api/file/uploadfile", form, { timeout });
+      await client._http.get("api/file/download/f", {
+        responseType: "arraybuffer",
+        timeout,
+      });
+      expect(calls.map((request) => request.timeout)).toEqual([
+        timeout,
+        timeout,
+      ]);
+    }
+  );
+
+  it.each([
+    [undefined, 0, 60000],
+    [0, 0, 0],
+    [5000, 5000, 5000],
+    [60000, 60000, 60000],
+  ] as const)(
+    "should apply the HMAC upload policy with client timeout %s",
+    async (timeout, uploadTimeout, ordinaryTimeout) => {
+      const client = new AlfredClient(
+        config,
+        { hmac: { apiKey: "a2V5", secretKey: "secret" } },
+        { timeout }
+      );
+      const calls = stubAdapter(client, () => ({ data: { file_id: "f" } }));
+      await client.files.uploadFile(uploadPayload);
+      await client._http.post("api/job/create", { name: "example" });
+      const [upload, normal] = calls;
+      expect(Buffer.isBuffer(upload.data)).toBe(true);
+      expect(upload.headers.Authorization).toMatch(/^amx /);
+      expect(upload.timeout).toBe(uploadTimeout);
+      expect(normal.timeout).toBe(ordinaryTimeout);
+    }
+  );
 
   it("should not apply the default timeout to a multipart upload", async () => {
     const { client } = newClient();

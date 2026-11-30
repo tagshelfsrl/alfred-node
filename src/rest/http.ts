@@ -42,13 +42,11 @@ export type RetryableRequestConfig = InternalAxiosRequestConfig & {
 
 /** Resolved transport settings. */
 export interface TransportSettings {
-  timeout: number;
-  timeoutExplicit: boolean;
+  timeout?: number;
   maxRetries: number;
 }
 
-function checkOption(name: string, value: unknown, fallback: number): number {
-  if (value === undefined) return fallback;
+function checkOption(name: string, value: unknown): number {
   if (typeof value !== "number" || !isFinite(value) || value < 0)
     throw new ConfigurationError(
       `The "${name}" option must be a number greater than or equal to 0.`
@@ -60,13 +58,14 @@ function checkOption(name: string, value: unknown, fallback: number): number {
  * Validates the client options and applies the defaults.
  * @throws {ConfigurationError} When an option is negative or not a number.
  */
-export function resolveOptions(options: ClientOptions = {}): TransportSettings {
+export function resolveOptions({
+  timeout,
+  maxRetries = DEFAULT_MAX_RETRIES,
+}: ClientOptions = {}): TransportSettings {
   return {
-    timeout: checkOption("timeout", options.timeout, DEFAULT_TIMEOUT_MS),
-    timeoutExplicit: options.timeout !== undefined,
-    maxRetries: Math.floor(
-      checkOption("maxRetries", options.maxRetries, DEFAULT_MAX_RETRIES)
-    ),
+    timeout:
+      timeout === undefined ? undefined : checkOption("timeout", timeout),
+    maxRetries: Math.floor(checkOption("maxRetries", maxRetries)),
   };
 }
 
@@ -89,24 +88,6 @@ export function isFileTransfer(config: InternalAxiosRequestConfig): boolean {
     typeof data.getHeaders === "function" &&
     typeof data.getBoundary === "function"
   );
-}
-
-/**
- * Returns the timeout a request should use. The client's timeout is the axios instance default,
- * so a per-request value (including 0) has already replaced it. A file transfer still carrying
- * that default has no timeout, unless the client was given a timeout explicitly.
- */
-export function timeoutFor(
-  config: InternalAxiosRequestConfig,
-  settings: TransportSettings
-): number | undefined {
-  if (
-    !settings.timeoutExplicit &&
-    config.timeout === settings.timeout &&
-    isFileTransfer(config)
-  )
-    return 0;
-  return config.timeout;
 }
 
 /**

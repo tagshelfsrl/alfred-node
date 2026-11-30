@@ -13,14 +13,15 @@ import { toCamelCase } from "../utils/convert-case";
 import { ConfigurationError, HTTPError } from "../errors";
 import {
   ClientOptions,
+  DEFAULT_TIMEOUT_MS,
   RetryableRequestConfig,
   TransportSettings,
+  isFileTransfer,
   isRetryable,
   refuseRedirectsOutside,
   resolveOptions,
   retryDelay,
   sleep,
-  timeoutFor,
   toAlfredError,
 } from "./http";
 import { AuthConfiguration, AuthMethod } from "../config/types";
@@ -85,18 +86,13 @@ export class AlfredClient {
     this._http = axios.create({
       baseURL: this.configuration.baseURL,
       beforeRedirect: refuseRedirectsOutside(this.configuration.baseURL),
-      timeout: this.transport.timeout,
       headers: {
         "Content-Type": "application/json",
         "User-Agent": `alfred-node/${moduleInfo.version}`,
       },
     });
 
-    // File transfers have no timeout unless one was configured
-    this._http.interceptors.request.use((config) => {
-      config.timeout = timeoutFor(config, this.transport);
-      return config;
-    });
+    this._http.defaults.timeout = this.transport.timeout;
 
     // Setup response interceptor
     this._http.interceptors.response.use(
@@ -130,6 +126,12 @@ export class AlfredClient {
       throw new ConfigurationError(
         "You must provide at least one valid authorization property."
       );
+
+    // Axios runs this last-registered interceptor before HMAC serializes the body.
+    this._http.interceptors.request.use((config) => {
+      config.timeout ??= isFileTransfer(config) ? 0 : DEFAULT_TIMEOUT_MS;
+      return config;
+    });
   }
 
   /**
