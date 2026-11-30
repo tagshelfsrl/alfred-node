@@ -48,6 +48,9 @@ export function buildUploadBody(
 function requireFileId(id: string): void {
   if (typeof id !== "string" || id.trim() === "")
     throw new Error("fileId is required.");
+  // Encoding leaves `.` and `..` as they are, and a URL treats them as
+  // "this folder" and "the folder above", which would change the endpoint.
+  if (id === "." || id === "..") throw new Error("fileId is not a valid id.");
 }
 
 /**

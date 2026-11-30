@@ -7,9 +7,16 @@
 // eslint-disable-next-line no-control-regex
 const UNSAFE_IN_FILENAME = /[\x00-\x1f\x7f"]/g;
 
-// `type/subtype` with optional parameters, e.g. `text/plain; charset=utf-8`.
-const MIME_TYPE =
-  /^[A-Za-z0-9][\w.+-]*\/[A-Za-z0-9][\w.+-]*(?:\s*;\s*[\w.+-]+=(?:[\w.+-]+|"[\w.+\- ]*"))*$/;
+// A token as HTTP defines it (RFC 7230): letters, digits and a few symbols.
+const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+// A quoted parameter value: any characters except control characters, with
+// `"` and `\` allowed only when escaped by a backslash.
+const QUOTED = '"(?:[^"\\\\\\x00-\\x1f\\x7f]|\\\\[^\\x00-\\x1f\\x7f])*"';
+// `type/subtype` with optional parameters, for example
+// `text/plain; charset=utf-8` or `application/ld+json; profile="https://example.com/p"`.
+const MIME_TYPE = new RegExp(
+  `^${TOKEN}/${TOKEN}(?:[ \\t]*;[ \\t]*${TOKEN}=(?:${TOKEN}|${QUOTED}))*$`
+);
 
 /**
  * Escapes a file name for the `filename="..."` parameter of a part, the way

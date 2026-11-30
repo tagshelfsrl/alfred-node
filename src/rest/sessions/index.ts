@@ -21,6 +21,9 @@ export class Sessions {
   async get(sessionId: string): Promise<GetSessionResult> {
     if (typeof sessionId !== "string" || sessionId.trim() === "")
       throw new Error("sessionId is required.");
+    // `.` and `..` survive encoding and would be read as path navigation.
+    if (sessionId === "." || sessionId === "..")
+      throw new Error("sessionId is not a valid id.");
     const resp = await this.client._http.get<GetSessionResult>(
       `/api/deferred/detail/${encodeURIComponent(sessionId)}`
     );

@@ -33,4 +33,17 @@ describe("rest: datapoints file id", () => {
       expect(client._http.get).not.toHaveBeenCalled();
     }
   );
+
+  it.each([".", ".."])(
+    "rejects %p, which a URL would read as path navigation",
+    async (id) => {
+      const client = new AlfredClient(config, auth);
+      client._http.get = jest.fn();
+
+      await expect(new DataPoints(client).getValues(id)).rejects.toThrow(
+        "fileId is not a valid id."
+      );
+      expect(client._http.get).not.toHaveBeenCalled();
+    }
+  );
 });

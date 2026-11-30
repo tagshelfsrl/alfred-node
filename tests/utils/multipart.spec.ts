@@ -54,6 +54,10 @@ describe("utils: multipart", () => {
         "text/plain; charset=utf-8",
         'text/plain; charset="utf-8"',
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        'application/ld+json; profile="https://example.com/profile"',
+        'multipart/mixed; boundary="a,b:c"',
+        'text/plain; charset="utf-8"; format=flowed',
+        'text/plain; note="a \\"quoted\\" word"',
       ]) {
         expect(safeMimeType(type)).toBe(type);
       }
@@ -68,12 +72,24 @@ describe("utils: multipart", () => {
         "application/",
         "/pdf",
         'text/plain; charset="a\r\nb"',
+        'text/plain; charset="unterminated',
+        'text/plain; charset="a"b"',
+        "text/plain; =x",
+        "text/plain;",
       ]) {
         expect(() => safeMimeType(type)).toThrow("not a valid MIME type");
       }
       expect(() => safeMimeType(42 as unknown as string)).toThrow(
         "not a valid MIME type"
       );
+    });
+
+    it("decides quickly on a very long hostile value", () => {
+      // An odd number of quotes leaves the last value unterminated.
+      const hostile = "a/b" + '; x="'.repeat(200001);
+      const started = Date.now();
+      expect(() => safeMimeType(hostile)).toThrow("not a valid MIME type");
+      expect(Date.now() - started).toBeLessThan(500);
     });
   });
 });

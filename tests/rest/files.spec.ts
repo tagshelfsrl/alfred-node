@@ -331,6 +331,20 @@ describe("rest: files", () => {
       await expect(files.get(5 as any)).rejects.toThrow("fileId is required.");
       expect(client._http.get).not.toHaveBeenCalled();
     });
+
+    it.each([".", ".."])(
+      "get and download reject %p, which a URL would read as path navigation",
+      async (id) => {
+        client._http.get = jest.fn();
+        await expect(files.get(id)).rejects.toThrow(
+          "fileId is not a valid id."
+        );
+        await expect(files.download(id)).rejects.toThrow(
+          "fileId is not a valid id."
+        );
+        expect(client._http.get).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe("download file names", () => {

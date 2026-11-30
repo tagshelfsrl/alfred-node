@@ -74,4 +74,17 @@ describe("rest: sessions", () => {
       expect(client._http.get).not.toHaveBeenCalled();
     }
   );
+
+  it.each([".", ".."])(
+    "rejects %p, which a URL would read as path navigation",
+    async (id) => {
+      const client = new AlfredClient(config, auth);
+      client._http.get = jest.fn();
+
+      await expect(new Sessions(client).get(id)).rejects.toThrow(
+        "sessionId is not a valid id."
+      );
+      expect(client._http.get).not.toHaveBeenCalled();
+    }
+  );
 });

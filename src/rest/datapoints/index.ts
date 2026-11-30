@@ -15,6 +15,9 @@ export class DataPoints {
   async getValues(fileId: string): Promise<DataPointResult[]> {
     if (typeof fileId !== "string" || fileId.trim() === "")
       throw new Error("fileId is required.");
+    // `.` and `..` survive encoding and would be read as path navigation.
+    if (fileId === "." || fileId === "..")
+      throw new Error("fileId is not a valid id.");
     const response = await this.client._http.get<DataPointResult[]>(
       `api/values/file/${encodeURIComponent(fileId)}`
     );
