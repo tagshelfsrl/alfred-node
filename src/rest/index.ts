@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import axios, { AxiosInstance, AxiosRequestConfig, isAxiosError } from "axios";
+import { inspect } from "util";
+import axios, { AxiosInstance, isAxiosError } from "axios";
 
 import { Jobs } from "./jobs";
 import { Files } from "./files";
@@ -11,25 +12,55 @@ import { Env } from "../utils/env";
 import { ClientConfiguration } from "../config";
 import { toCamelCase } from "../utils/convert-case";
 import { ConfigurationError, HTTPError } from "../errors";
+import {
+  ClientOptions,
+  DEFAULT_TIMEOUT_MS,
+  RetryableRequestConfig,
+  TransportSettings,
+  assertRequestOrigin,
+  isFileTransfer,
+  isRetryable,
+  refuseRedirectsOutside,
+  resolveOptions,
+  retryDelay,
+  sleep,
+  toAlfredError,
+} from "./http";
 import { AuthConfiguration, AuthMethod } from "../config/types";
 import { buildHmacHeader, finalizeBody } from "./hmac";
 
 // eslint-disable-next-line
 const moduleInfo = require("../../package.json");
 
+export * from "../errors";
+export type { ClientOptions } from "./http";
+
 interface TokenResponse {
-  accessToken: string;
+  accessToken?: string;
   tokenType: string;
   expiresIn: number;
   userName: string;
 }
 
+/** What logging or serializing a client shows: never any credential. */
+export interface AlfredClientSummary {
+  baseURL: string;
+  environment: string;
+  authMethod: AuthMethod;
+  version: string;
+}
+
 export class AlfredClient {
   _http: AxiosInstance;
-  private auth: AuthConfiguration;
   private authMethod!: AuthMethod;
-  private accessToken?: string;
+  // Credentials and tokens live in ECMAScript private fields or closures only, so logging or
+  // serializing the client (or a domain, which holds the client) cannot reveal them.
+  #accessToken?: string;
+  #tokenRequest?: Promise<string>;
   private configuration: ClientConfiguration;
+  /** Waits between retries; replaceable in tests. */
+  _sleep = sleep;
+  private transport: TransportSettings;
 
   // Domains
   private _accounts?: Accounts;
@@ -39,17 +70,33 @@ export class AlfredClient {
   private _files?: Files;
   private _classifications?: Classifications;
 
-  constructor(configuration: ClientConfiguration, auth: AuthConfiguration) {
-    this.auth = auth;
+  /**
+   * @param configuration - Environment configuration.
+   * @param auth - Credentials: API key, OAuth or HMAC, used in that order of precedence. When
+   * none is given, the `ALFRED_API_KEY` environment variable is used as the API key.
+   * @param options - Optional timeout and retry settings.
+   * @throws {ConfigurationError} When no usable credentials are given or an option is invalid.
+   */
+  constructor(
+    configuration: ClientConfiguration,
+    auth: AuthConfiguration,
+    options?: ClientOptions
+  ) {
     this.configuration = configuration;
+    this.transport = resolveOptions(options);
+    const { baseURL } = configuration;
+    const redirectGuard = refuseRedirectsOutside(baseURL);
 
     // Create default axios instance
     this._http = axios.create({
-      baseURL: this.configuration.baseURL,
+      baseURL,
       headers: {
         "Content-Type": "application/json",
+        "User-Agent": `alfred-node/${moduleInfo.version}`,
       },
     });
+
+    this._http.defaults.timeout = this.transport.timeout;
 
     // Setup response interceptor
     this._http.interceptors.response.use(
@@ -65,73 +112,55 @@ export class AlfredClient {
         response.data = toCamelCase(response.data);
         return response;
       },
-      (err) => {
-        if (isAxiosError(err) && err.response) {
-          // Store original request
-          const originalReq = err.config as AxiosRequestConfig & {
-            _retry?: boolean;
-          };
-
-          // When using OAuth, retry the request using a new token to handle expirations
-          if (
-            !originalReq._retry &&
-            err.response.status === 401 &&
-            this.authMethod === AuthMethod.OAUTH
-          ) {
-            // Mark request as retried
-            originalReq._retry = true;
-
-            // Clean expired access token
-            this.accessToken = "";
-
-            // Retry the request
-            return this._http(originalReq);
-          }
-
-          // Otherwise, raise an HTTP error
-          throw new HTTPError(
-            err.message,
-            err.response.status,
-            err.response.data,
-            err.config?.url as string
-          );
-        }
-        throw err;
-      }
+      (err) => this.handleResponseError(err)
     );
 
-    // Check API key authorization
-    this.authWithApiKey(this.auth.apiKey);
-
-    // Check OAuth authorization
-    if (!this.authMethod && this.auth.oauth)
-      this.authWithOAuth(this.auth.oauth.username, this.auth.oauth.password);
-
-    // Check HMAC authorization
-    if (!this.authMethod && this.auth.hmac)
-      this.authWithHmac(this.auth.hmac.apiKey, this.auth.hmac.secretKey);
+    // Precedence: API key, then OAuth, then HMAC; the environment only when none was given
+    if (auth.apiKey) this.authWithApiKey(auth.apiKey);
+    else if (auth.oauth)
+      this.authWithOAuth(auth.oauth.username, auth.oauth.password);
+    else if (auth.hmac)
+      this.authWithHmac(auth.hmac.apiKey, auth.hmac.secretKey);
+    else {
+      const envKey = Env.castStringValue("ALFRED_API_KEY");
+      if (envKey) this.authWithApiKey(envKey);
+    }
 
     if (!this.authMethod)
       throw new ConfigurationError(
         "You must provide at least one valid authorization property."
       );
+
+    // Axios runs this last-registered interceptor before HMAC serializes the body.
+    this._http.interceptors.request.use((config) => {
+      assertRequestOrigin(
+        baseURL,
+        this._http.getUri({ ...config, params: null })
+      );
+      if (
+        config.beforeRedirect !== undefined &&
+        config.beforeRedirect !== redirectGuard
+      )
+        throw new ConfigurationError(
+          "Custom beforeRedirect hooks are not supported; the SDK enforces same-origin redirects."
+        );
+      config.beforeRedirect = redirectGuard;
+      config.timeout ??= isFileTransfer(config) ? 0 : DEFAULT_TIMEOUT_MS;
+      return config;
+    });
   }
 
   /**
-   * Set the X-TagshelfAPI-Key header using the provided API key or a
-   * default value from the environment variable.
-   * @param {string} [apiKey] - TA string that represents an API key used for
-   * authentication. If no value is provided, the function will attempt to retrieve the API key from
-   * the environment variable
-   * @returns A boolean indicating whether it was able to set up the authorization.
-
+   * Sends the API key in the X-TagshelfAPI-Key header of every request. The key is set per
+   * request, never in the instance defaults, so it cannot be read back from the client.
+   * @param {string} apiKey - The API key used for authentication.
    */
-  private authWithApiKey(apiKey?: string) {
-    let key = apiKey;
-    if (!key) key = Env.castStringValue("ALFRED_API_KEY");
-    if (!key) return;
+  private authWithApiKey(apiKey: string) {
+    this._http.interceptors.request.use((config) => {
+      config.headers["X-TagshelfAPI-Key"] = apiKey;
+      return config;
+    });
 
-    this._http.defaults.headers.common["X-TagshelfAPI-Key"] = key;
     this.authMethod = AuthMethod.API_KEY;
   }
 
@@ -143,13 +172,13 @@ export class AlfredClient {
    */
   private authWithOAuth(username: string, password: string) {
     this._http.interceptors.request.use(async (config) => {
-      if (!this.accessToken && config.url !== "/token") {
-        // Get access token
-        const tokenResp = await this.getToken(username, password);
-        this.accessToken = tokenResp.accessToken;
-      }
+      if (config.url === "/token") return config;
 
-      config.headers.Authorization = `Bearer ${this.accessToken}`;
+      // Get access token, sharing one token request between concurrent calls
+      if (!this.#accessToken)
+        this.#accessToken = await this.fetchAccessToken(username, password);
+
+      config.headers.Authorization = `Bearer ${this.#accessToken}`;
       return config;
     });
 
@@ -200,12 +229,21 @@ export class AlfredClient {
       const params = new URLSearchParams(payload);
 
       const resp = await this._http.post<TokenResponse>("/token", params);
+      if (!resp.data || !resp.data.accessToken)
+        throw new ConfigurationError(
+          "Alfred did not return an access token for the username and password."
+        );
       return resp.data;
     } catch (err) {
-      // Raise credential errors configuration errors
-      if (err instanceof HTTPError && err.status === 400)
+      // Refused credentials are configuration errors; rate limits and server errors are not
+      if (
+        err instanceof HTTPError &&
+        err.status >= 400 &&
+        err.status < 500 &&
+        err.status !== 429
+      )
         throw new ConfigurationError(
-          "Provided auth configuration is not valid."
+          `Alfred refused the username and password: ${err.message}`
         );
 
       throw err;
@@ -213,10 +251,79 @@ export class AlfredClient {
   }
 
   /**
+   * Returns a new access token, reusing the token request already in flight if there is one.
+   */
+  private async fetchAccessToken(username: string, password: string) {
+    if (!this.#tokenRequest)
+      this.#tokenRequest = this.getToken(username, password).then(
+        (token) => token.accessToken as string
+      );
+
+    const request = this.#tokenRequest;
+    try {
+      return await request;
+    } finally {
+      if (this.#tokenRequest === request) this.#tokenRequest = undefined;
+    }
+  }
+
+  /**
+   * Handles a failed request: renews an expired OAuth token, retries reads that failed for a
+   * temporary reason, and otherwise throws the matching AlfredError.
+   */
+  private async handleResponseError(err: unknown) {
+    if (isAxiosError(err) && err.config) {
+      const config = err.config as RetryableRequestConfig;
+
+      // When using OAuth, retry an API request once with a new token to handle expirations.
+      // A 401 from /token itself means the credentials were refused: never send them again.
+      if (
+        !config._retry &&
+        err.response?.status === 401 &&
+        this.authMethod === AuthMethod.OAUTH &&
+        config.url !== "/token"
+      ) {
+        config._retry = true;
+        this.#accessToken = "";
+        return this._http(config);
+      }
+
+      // Retry reads that failed for a temporary reason
+      const attempt = config._retryCount ?? 0;
+      if (attempt < this.transport.maxRetries && isRetryable(err, config)) {
+        config._retryCount = attempt + 1;
+        await this._sleep(retryDelay(err, attempt), config);
+        return this._http(config);
+      }
+    }
+
+    throw toAlfredError(err);
+  }
+
+  /**
    * Returns the version of the package.
    */
   version() {
     return moduleInfo.version;
+  }
+
+  /**
+   * A safe summary of the client for JSON serialization: no credentials.
+   */
+  toJSON(): AlfredClientSummary {
+    return {
+      baseURL: this.configuration.baseURL,
+      environment: this.configuration.environment,
+      authMethod: this.authMethod,
+      version: this.version(),
+    };
+  }
+
+  /**
+   * What `util.inspect` and `console.log` show: the same safe summary as {@link toJSON}.
+   */
+  [inspect.custom]() {
+    return `AlfredClient ${inspect(this.toJSON())}`;
   }
 
   get accounts(): Accounts {
