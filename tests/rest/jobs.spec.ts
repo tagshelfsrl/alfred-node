@@ -1,6 +1,7 @@
 import Jobs from "../../src/rest/jobs";
 import { mockRequest } from "../mock-utils";
 import { AlfredClient, Configuration } from "../../src";
+import { GetJobOptions, JobSummary } from "../../src/interfaces";
 
 const config = Configuration.v1("staging");
 const auth = { apiKey: "AXXXXXXXX" };
@@ -91,6 +92,41 @@ describe("rest: jobs", () => {
         `api/job/detail/${JOB_ID}`,
         { params: {} }
       );
+    });
+
+    it("types a summary request as a summary, with or without view", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: summaryData() });
+
+      // The annotations are the check: they compile only while these calls
+      // are typed as a summary and not as "summary or full".
+      const explicit: JobSummary = await jobs.get(JOB_ID, { view: "summary" });
+      const noView: JobSummary = await jobs.get(JOB_ID, {});
+
+      expect(explicit.failedFilesCount).toBe(0);
+      expect(noView.failedFilesCount).toBe(0);
+      expect(client._http.get).toHaveBeenNthCalledWith(
+        1,
+        `api/job/detail/${JOB_ID}`,
+        { params: { view: "summary" } }
+      );
+      expect(client._http.get).toHaveBeenNthCalledWith(
+        2,
+        `api/job/detail/${JOB_ID}`,
+        { params: {} }
+      );
+    });
+
+    it("types a request whose view is only known at run time as either shape", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: fullData() });
+      const options: GetJobOptions = { view: "full" };
+
+      const resp = await jobs.get(JOB_ID, options);
+
+      // @ts-expect-error the full record has no failedFilesCount, so reading it must need a check first
+      expect(resp.failedFilesCount).toBeUndefined();
+      expect("files" in resp).toBe(true);
     });
 
     it("sends view=full and returns the camelCased full record", async () => {

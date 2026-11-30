@@ -1168,7 +1168,7 @@ Creates a new job in Alfred.
 ***Signature***
 
 ```typescript
-get(id: string): Promise<JobSummary>;
+get(id: string, options?: { view?: "summary" }): Promise<JobSummary>;
 get(id: string, options: { view: "full"; exclude?: JobExcludableField[] | string }): Promise<JobFull>;
 get(id: string, options?: GetJobOptions): Promise<JobSummary | JobFull>;
 ```
@@ -1187,7 +1187,7 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 | `exclude` | array or comma-separated string | Any of `files`, `metadata`, `fileUrls`, `errorMessages`. Only meaningful with the full view; `metadata` then arrives as `""`. |
 
 ***Returns***
-- A Promise that resolves to a `JobSummary` (default) or a `JobFull` (`view: "full"`).
+- A Promise that resolves to a `JobSummary` (default, or `view: "summary"`) or a `JobFull` (`view: "full"`). When the view is a variable that could be either, the result is typed as `JobSummary | JobFull`.
 
 `JobSummary`:
 

@@ -56,11 +56,14 @@ export class Jobs {
    * @async
    * @param {string} jobId - The unique identifier of the job.
    * @param {GetJobOptions} [options] - `view` and, for the full view, `exclude`.
-   * @returns {Promise<JobSummary | JobFull>} - The summary by default, the full record with `view: "full"`.
+   * @returns {Promise<JobSummary | JobFull>} - The summary by default or with `view: "summary"`, the full record with `view: "full"`.
    * @throws {Error} If `jobId` is blank.
    * @throws {HTTPError} Will throw an error if the HTTP request fails.
    */
-  async get(jobId: string): Promise<JobSummary>;
+  async get(
+    jobId: string,
+    options?: GetJobOptions & { view?: "summary" }
+  ): Promise<JobSummary>;
   async get(
     jobId: string,
     options: GetJobOptions & { view: "full" }
