@@ -766,6 +766,18 @@ describe("rest: redirects", () => {
         "the redirect to another host (http://127.0.0.1:9090/steal) was refused"
       );
     });
+    it("should refuse a redirect whose target cannot be read", () => {
+      for (const options of [
+        {},
+        { href: undefined },
+        { href: "/only/a/path" },
+        { href: "not a url" },
+      ]) {
+        expect(() => hook(options)).toThrow(
+          "the redirect to another host was refused"
+        );
+      }
+    });
   });
 
   describe("end to end", () => {

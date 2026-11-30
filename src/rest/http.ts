@@ -125,16 +125,20 @@ export function isSameOrigin(baseURL: string, target: string): boolean {
 
 /**
  * Returns an axios `beforeRedirect` hook that refuses any redirect leaving the origin of
- * `baseURL`, so credentials and request bodies are never sent to another host.
+ * `baseURL`, so credentials and request bodies are never sent to another host. A redirect whose
+ * target cannot be read is refused too: the hook never lets one through by default.
  */
 export function refuseRedirectsOutside(baseURL: string) {
   return (options: Record<string, any>): void => {
-    const target = String(options.href);
-    if (isSameOrigin(baseURL, target)) return;
-    const url = new URL(target, baseURL);
-    throw new Error(
-      `the redirect to another host (${url.origin}${url.pathname}) was refused`
-    );
+    let target: URL | undefined;
+    try {
+      target = new URL(options.href);
+    } catch {
+      target = undefined;
+    }
+    if (target && isSameOrigin(baseURL, target.href)) return;
+    const where = target ? ` (${target.origin}${target.pathname})` : "";
+    throw new Error(`the redirect to another host${where} was refused`);
   };
 }
 
