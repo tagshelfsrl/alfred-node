@@ -862,13 +862,15 @@ describe("realtime: alfred realtime client", () => {
 
     it("rebuilds an error whose message and stack are not strings", () => {
       const err = new Error("x");
+      // The stack first: on Node 18 and 20, touching `stack` formats it from
+      // the message, which must not be the throwing getter yet.
+      Object.defineProperty(err, "stack", { value: undefined });
+      Object.defineProperty(err, "name", { value: 42 });
       Object.defineProperty(err, "message", {
         get() {
           throw new Error(apiKey);
         },
       });
-      Object.defineProperty(err, "stack", { value: undefined });
-      Object.defineProperty(err, "name", { value: 42 });
 
       const received = connectErrorOf(err);
 
