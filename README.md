@@ -460,7 +460,7 @@ console.log(jobId, correlationId); // correlationId is "" when you sent none
 
 - `correlationId` is opaque and case-sensitive, is never deduplicated (two jobs can share one), and can be up to 512 characters once surrounding spaces are removed; a longer one is refused with HTTP 400. You can later find the job with `client.jobs.getAll({ correlationId })`.
 - `password` is refused with HTTP 400 where the feature is not enabled.
-- `priority` can be overridden by a workspace-level setting, which wins over the value you send.
+- Job creation and remote file uploads accept only `low`, `normal`, `high`, or `urgent` in TypeScript. A workspace-level setting can override the value you send. Priorities read from Alfred can include newer values.
 
 
 ## Get Job Information
@@ -510,6 +510,8 @@ console.log(job.files, job.metadata);
 ```
 
 `JobResult` is still exported as an alias of `JobFull` and is deprecated.
+
+If your server predates Alfred 1.130.0, use `jobs.getAll()` for summaries and `jobs.get(id, { view: "full" })` for details. Those servers ignore `view`. The SDK rejects a request for a detail summary or a full list on those servers rather than returning the wrong record type.
 
 Note that the summary's `priority` is lowercase (`"high"`), while the full view's is capitalised (`"High"`).
 
@@ -1191,24 +1193,21 @@ create(job: CreateJob): Promise<CreateJobResult>;
 
 ***Description***
 
-Creates a new job in Alfred.
+Creates a job from a deferred session. For remote URLs or files in object storage, use `client.files.upload()` instead.
 
 ***Parameters***
 - `job`: An object of type `CreateJob` with the following properties:
 
 | Key               | Type | Description |
 |-------------------| --- | --- |
-| `sessionId`        | string | Session ID |
-| `metadata`         | any | Metadata of the job |
+| `sessionId`        | string | Deferred session ID, required by Alfred. |
+| `metadata`         | any | Job metadata. Keys inside the object or array are sent unchanged. |
 | `propagateMetadata` | boolean | If `true` ensures that the provided metadata at the Job level is attached to all the specified Files. |
 | `merge`           | boolean | If `true`, when all provided Files are either images or PDFs, the system combines them into a single file for the purpose of processing. |
 | `decompose`       | boolean | If `true`, when the provided File is a PDF, the system will decompose it into individual pages for processing. |
 | `channel`         | string | Channel |
 | `parentFilePrefix` | string | The `parent_file_prefix` parameter is used to specify a virtual folder destination for the uploaded files, diverging from the default 'Inbox' folder. By setting this parameter, users can organize files into specific virtual directories, enhancing file management and accessibility within Alfred's system. |
 | `pageRotation`    | number | Page rotation |
-| `container`       | string | Virtual container where the referenced remote file is located.|
-| `filename`        | string | Unique name of the file within an object storage source.|
-| `filenames`       | string[] | Array of unique names of the files within an object storage source.|
 | `correlationId`   | string | Your own reference for the job. Opaque, case-sensitive, at most 512 characters after trimming, never deduplicated. |
 | `password`        | string | Password for protected PDF, zip or Office files. Refused with HTTP 400 where the feature is off. |
 | `priority`        | `"low"` \| `"normal"` \| `"high"` \| `"urgent"` | Job priority. A workspace-level override, when configured, wins. |
@@ -1219,7 +1218,7 @@ Creates a new job in Alfred.
 | Key         | Type | Description            |
 |-------------| --- |------------------------|
 | `jobId`     | string | ID of the created Job. |
-| `correlationId` | string | The correlation id you sent; `""` when none. |
+| `correlationId` | string (optional) | The correlation ID you sent, or `""` when none. Older servers may omit it. |
 
 ---
 
@@ -1228,8 +1227,8 @@ Creates a new job in Alfred.
 ***Signature***
 
 ```typescript
-get(id: string, options?: { view?: "summary" }): Promise<JobSummary>;
-get(id: string, options: { view: "full"; exclude?: JobExcludableField[] | string }): Promise<JobFull>;
+get(id: string, options?: GetJobOptions & { view?: "summary" }): Promise<JobSummary>;
+get(id: string, options: GetJobOptions & { view: "full" }): Promise<JobFull>;
 get(id: string, options?: GetJobOptions): Promise<JobSummary | JobFull>;
 ```
 
@@ -1329,13 +1328,14 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 ***Signature***
 
 ```typescript
-getAll(options?: ListJobsOptions): Promise<JobPage<JobSummary>>;
+getAll(options?: ListJobsOptions & { view?: "summary" }): Promise<JobPage<JobSummary>>;
 getAll(options: ListJobsOptions & { view: "full" }): Promise<JobPage<JobFull>>;
+getAll(options?: ListJobsOptions): Promise<JobPage<JobSummary | JobFull>>;
 ```
 
 ***Description***
 
-Lists jobs one page at a time. Both spellings of the paging parameters are sent, so the call also works against Alfred versions before 1.130.0, and their older `{ result, total, isEmpty }` answer is converted to the same page shape.
+Lists jobs one page at a time. The SDK sends both spellings of the paging parameters and converts the older `{ result, total, isEmpty }` summary list into the same page shape. Full lists require Alfred 1.130.0 or later. If a legacy response omits its total, the SDK infers it only when the page proves where the list ends; otherwise it throws rather than reporting a false `hasMore`.
 
 ***Parameters***
 - `options` (optional):

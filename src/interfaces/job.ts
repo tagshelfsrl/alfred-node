@@ -26,21 +26,16 @@ export type JobStage =
   | "restarting"
   | (string & {});
 
-/**
- * Job priority. The summary view sends it in lowercase ("high"), the full view
- * with a capital letter ("High").
- */
-export type JobPriority = "low" | "normal" | "high" | "urgent" | (string & {});
+/** Priorities callers can send when creating a job or uploading remote files. */
+export type JobInputPriority = "low" | "normal" | "high" | "urgent";
+
+/** Priority received in a summary; future API values remain readable. */
+export type JobPriority = JobInputPriority | (string & {});
 
 /**
  * Job priority as the full view sends it: the same four values, capitalised.
  */
-export type JobFullPriority =
-  | "Low"
-  | "Normal"
-  | "High"
-  | "Urgent"
-  | (string & {});
+export type JobFullPriority = Capitalize<JobInputPriority> | (string & {});
 
 /** Processing status of a file. Future values are accepted as plain strings. */
 export type JobFileStatus =
@@ -315,5 +310,5 @@ export interface CreateJob {
   /** Password for protected PDF, zip or Office files. Refused with HTTP 400 where the feature is off. */
   password?: string;
   /** Job priority. A workspace-level override, when configured, wins over it. */
-  priority?: JobPriority;
+  priority?: JobInputPriority;
 }

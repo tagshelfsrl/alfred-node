@@ -42,7 +42,9 @@ export class Jobs {
    */
 
   async create(createJob: CreateJob): Promise<CreateJobResult> {
-    const body = toSnakeCase(createJob);
+    const { metadata, ...fields } = createJob;
+    const body = toSnakeCase(fields);
+    if (metadata !== undefined) body.metadata = metadata;
     const response = await this.client._http.post<CreateJobResult>(
       `api/job/create`,
       body
@@ -89,6 +91,11 @@ export class Jobs {
       `api/job/detail/${encodeURIComponent(jobId)}`,
       { params }
     );
+    if (options.view !== "full" && !("failedFilesCount" in response.data)) {
+      throw new Error(
+        'This server did not return a job summary. Use jobs.get(id, { view: "full" }).'
+      );
+    }
     return response.data;
   }
 
@@ -128,25 +135,27 @@ export class Jobs {
     if (options.channel) params.channel = options.channel;
     if (options.view) params.view = options.view;
 
-    const response = await this.client._http.get<any>(`api/job/all`, {
-      params,
-    });
-    const data = response.data;
+    const { data } = await this.client._http.get<
+      JobPage<JobSummary | JobFull> | { result: JobSummary[]; total?: number }
+    >("api/job/all", { params });
+    if ("items" in data) return data;
 
-    // Alfred before 1.130.0 answers { result, total, isEmpty }.
-    if (data && !Array.isArray(data.items) && Array.isArray(data.result)) {
-      const page = options.page ?? 1;
-      const pageSize = options.pageSize ?? 10;
-      const total = data.total ?? data.result.length;
-      return {
-        items: data.result,
-        page,
-        pageSize,
-        total,
-        hasMore: page * pageSize < total,
-      };
+    if (options.view === "full") {
+      throw new Error(
+        'This server only lists job summaries. Use jobs.getAll(), then jobs.get(id, { view: "full" }) for individual jobs.'
+      );
     }
-    return data;
+    const page = options.page ?? 1;
+    const pageSize = options.pageSize ?? 10;
+    const items = data.result;
+    if (
+      data.total == null &&
+      (items.length >= pageSize || (page > 1 && items.length === 0))
+    ) {
+      throw new Error("The server returned a job page without a usable total.");
+    }
+    const total = data.total ?? (page - 1) * pageSize + items.length;
+    return { items, page, pageSize, total, hasMore: page * pageSize < total };
   }
 
   /**

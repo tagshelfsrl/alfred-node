@@ -1,7 +1,7 @@
 import Jobs from "../../src/rest/jobs";
 import { mockRequest } from "../mock-utils";
 import { AlfredClient, Configuration } from "../../src";
-import { GetJobOptions, JobSummary } from "../../src/interfaces";
+import type { CreateJob, GetJobOptions, JobFull, JobSummary } from "../../src";
 
 const config = Configuration.v1("staging");
 const auth = { apiKey: "AXXXXXXXX" };
@@ -145,6 +145,17 @@ describe("rest: jobs", () => {
       );
     });
 
+    it("does not return a legacy detail as a summary when the server ignores view", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: fullData() });
+
+      await expect(jobs.get(JOB_ID)).rejects.toThrow(/view: "full"/);
+      await expect(jobs.get(JOB_ID, { view: "summary" })).rejects.toThrow(
+        /view: "full"/
+      );
+      expect((await jobs.get(JOB_ID, { view: "full" })).companyId).toBe("c1");
+    });
+
     it("joins exclude given as an array", async () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, { data: fullData() });
@@ -270,6 +281,34 @@ describe("rest: jobs", () => {
       });
     });
 
+    it("does not return legacy list items as full jobs", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, {
+        data: { result: [summaryData()], total: 1, is_empty: false },
+      });
+
+      await expect(jobs.getAll({ view: "full" })).rejects.toThrow(/getAll\(\)/);
+      expect(client._http.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns full items when the server supports full list views", async () => {
+      const { client, jobs } = setup();
+      const { files: _files, ...listItem } = fullData();
+      client._http.get = mockRequest(client, {
+        data: {
+          items: [listItem],
+          page: 1,
+          page_size: 10,
+          total: 1,
+          has_more: false,
+        },
+      });
+
+      const page = await jobs.getAll({ view: "full" });
+      expect(page.items[0].companyId).toBe("c1");
+      expect(page.items[0].files).toBeUndefined();
+    });
+
     it("uses defaults 1 and 10 when converting the old shape", async () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, {
@@ -287,18 +326,37 @@ describe("rest: jobs", () => {
       });
     });
 
-    it("counts the items when the old shape carries no total", async () => {
-      const { client, jobs } = setup();
-      client._http.get = mockRequest(client, {
-        data: { result: [summaryData(), summaryData()] },
-      });
+    it.each([1, 2])(
+      "counts earlier pages when a short legacy page %i has no total",
+      async (page) => {
+        const { client, jobs } = setup();
+        client._http.get = mockRequest(client, {
+          data: { result: [summaryData(), summaryData()] },
+        });
 
-      const resp = await jobs.getAll({ page: 1, pageSize: 10 });
+        const resp = await jobs.getAll({ page, pageSize: 10 });
 
-      expect(resp.items).toHaveLength(2);
-      expect(resp.total).toBe(2);
-      expect(resp.hasMore).toBe(false);
-    });
+        expect(resp.items).toHaveLength(2);
+        expect(resp.total).toBe((page - 1) * 10 + 2);
+        expect(resp.hasMore).toBe(false);
+      }
+    );
+
+    it.each([
+      [1, 10],
+      [3, 0],
+    ])(
+      "rejects an indeterminate legacy total on page %i with %i items",
+      async (page, count) => {
+        const { client, jobs } = setup();
+        client._http.get = mockRequest(client, {
+          data: { result: Array.from({ length: count }, summaryData) },
+        });
+        await expect(jobs.getAll({ page, pageSize: 10 })).rejects.toThrow(
+          /total/
+        );
+      }
+    );
   });
 
   describe("actions", () => {
@@ -398,6 +456,42 @@ describe("rest: jobs", () => {
   });
 
   describe("create", () => {
+    const priorities = ["low", "normal", "high", "urgent"] as const;
+
+    it.each(priorities)("sends the supported priority %s", async (priority) => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
+
+      await jobs.create({ sessionId: "s1", priority });
+      expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
+        session_id: "s1",
+        priority,
+      });
+    });
+
+    it("restricts creation priorities but accepts future response values", () => {
+      type Input = NonNullable<CreateJob["priority"]>;
+      const onlyKnownInputs: Input extends (typeof priorities)[number]
+        ? true
+        : false = true;
+      const summary: JobSummary["priority"] = "expedited";
+      const full: JobFull["priority"] = "Expedited";
+      expect(onlyKnownInputs).toBe(true);
+      expect([summary, full]).toEqual(["expedited", "Expedited"]);
+    });
+
+    it("preserves caller-defined keys in per-file metadata", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
+      const metadata = [{ orderId: "42", vendor: { VendorCode: "A" } }];
+
+      await jobs.create({ sessionId: "s1", metadata });
+      expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
+        session_id: "s1",
+        metadata,
+      });
+    });
+
     it("should create job", async () => {
       const { client, jobs } = setup();
       client._http.post = mockRequest(client, {

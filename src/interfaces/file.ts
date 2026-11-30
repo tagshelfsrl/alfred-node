@@ -1,3 +1,5 @@
+import type { JobInputPriority } from "./job";
+
 /**
  * Details of a file, as returned by `client.files.get()`.
  *
@@ -174,7 +176,7 @@ export interface FileUploadPayload {
   /** Password for protected files. */
   password?: string;
   /** Processing priority of the job. */
-  priority?: "low" | "normal" | "high" | "urgent";
+  priority?: JobInputPriority;
 }
 
 /** Result of a remote (URL) upload: it creates a job. */
