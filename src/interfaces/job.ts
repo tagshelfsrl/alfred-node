@@ -89,8 +89,8 @@ export type JobFileGroupRole =
 export interface JobSummary {
   /** Job ID. */
   id: string;
-  /** Your own reference sent when the job was created; "" when none. */
-  correlationId: string;
+  /** Your own reference sent when the job was created; empty or absent when none. */
+  correlationId?: string;
   /** Current processing stage. */
   stage: JobStage;
   /** Channel the job came through. */
@@ -165,16 +165,16 @@ export interface JobFull {
   id: string;
   /** Why the job was canceled, when it was. */
   cancellationReason: string;
-  /** User that last canceled the job. */
-  lastCanceledBy: string;
+  /** User that last canceled the job; may be omitted from list items. */
+  lastCanceledBy?: string;
   lastCancellationDate?: string;
   companyId: string;
   bulkId?: string;
   deferredSessionId?: string;
   userName: string;
   channel: string;
-  /** Your own reference sent when the job was created; "" when none. */
-  correlationId: string;
+  /** Your own reference sent when the job was created; empty or absent when none. */
+  correlationId?: string;
   source: string;
   container: string;
   remoteFileName: string;
@@ -182,8 +182,8 @@ export interface JobFull {
   decompose: boolean;
   propagateMetadata: boolean;
   parentFilePrefix: string;
-  /** Job metadata as a JSON string, exactly as the API sends it; "" when none or excluded. */
-  metadata: string;
+  /** Job metadata as a JSON string; may be omitted when excluded. */
+  metadata?: string;
   fileCount: number;
   /** File count including files created by splitting. */
   totalFileCount: number;

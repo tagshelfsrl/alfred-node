@@ -1243,7 +1243,7 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 | Key | Type | Description |
 | --- | --- | --- |
 | `view` | `"summary"` \| `"full"` | Nothing is sent when omitted, so the API default (summary) applies. |
-| `exclude` | array or comma-separated string | Any of `files`, `metadata`, `fileUrls`, `errorMessages`. Only meaningful with the full view; `metadata` then arrives as `""`. |
+| `exclude` | array or comma-separated string | Any of `files`, `metadata`, `fileUrls`, `errorMessages`. Only meaningful with the full view. Excluded metadata may be absent or an empty string. |
 
 ***Returns***
 - A Promise that resolves to a `JobSummary` (default, or `view: "summary"`) or a `JobFull` (`view: "full"`). When the view is a variable that could be either, the result is typed as `JobSummary | JobFull`.
@@ -1253,7 +1253,7 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 | Key | Type | Description |
 | --- | --- | --- |
 | `id` | string | Job ID |
-| `correlationId` | string | Your reference; `""` when none |
+| `correlationId` | string (optional) | Your reference; empty or absent when none |
 | `stage` | string | Job stage, for example `completed` |
 | `channel` | string | Channel |
 | `priority` | string | Lowercase priority |
@@ -1280,14 +1280,14 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 | --- | --- | --- |
 | `id` | string | Job ID |
 | `cancellationReason` | string | Why the job was canceled |
-| `lastCanceledBy` | string | User that last canceled the job |
+| `lastCanceledBy` | string (optional) | User that last canceled the job; full lists may omit it |
 | `lastCancellationDate` | string (optional) | When it was last canceled |
 | `companyId` | string | Company ID |
 | `bulkId` | string (optional) | Bulk ID |
 | `deferredSessionId` | string (optional) | Deferred session ID |
 | `userName` | string | User name |
 | `channel` | string | Channel |
-| `correlationId` | string | Your reference; `""` when none |
+| `correlationId` | string (optional) | Your reference; empty or absent when none |
 | `source` | string | Source |
 | `container` | string | Container |
 | `remoteFileName` | string | Remote file name |
@@ -1295,7 +1295,7 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 | `decompose` | boolean | Decompose flag |
 | `propagateMetadata` | boolean | Propagate metadata flag |
 | `parentFilePrefix` | string | Parent file prefix |
-| `metadata` | string | Job metadata as a JSON string, exactly as sent by the API; `""` when none |
+| `metadata` | string (optional) | Job metadata as a JSON string; may be absent or empty when excluded |
 | `fileCount` | number | File count |
 | `totalFileCount` | number | File count including split files |
 | `fileSourcesCount` | number | File sources count |

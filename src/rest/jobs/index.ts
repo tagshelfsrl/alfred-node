@@ -36,6 +36,14 @@ type FullDetailResponse = Omit<JobFull, "priority"> & {
 const fullPriorityNames = ["Low", "Normal", "High", "Urgent"] as const;
 
 const fullDetail = (data: FullDetailResponse): JobFull => {
+  if (
+    typeof data.totalFileCount !== "number" ||
+    typeof data.redownloadRestartCount !== "number"
+  ) {
+    throw new Error(
+      "This server did not return a supported full job record (Alfred 1.127.0 or later)."
+    );
+  }
   const priority =
     typeof data.priority === "number"
       ? fullPriorityNames[data.priority]
@@ -46,14 +54,7 @@ const fullDetail = (data: FullDetailResponse): JobFull => {
   return { ...data, priority };
 };
 
-const requireSupportedJobRecord = (job: { correlationId?: unknown }): void => {
-  if (typeof job.correlationId !== "string") {
-    throw new Error("Reading job records requires Alfred 1.127.0 or later.");
-  }
-};
-
 const requireJobSummary = (job: JobSummary): void => {
-  requireSupportedJobRecord(job);
   if (
     typeof job.failedFilesCount !== "number" ||
     typeof job.priority !== "string"
@@ -124,7 +125,6 @@ export class Jobs {
       JobSummary | FullDetailResponse
     >(`api/job/detail/${encodeURIComponent(jobId)}`, { params });
     if ("companyId" in data) {
-      requireSupportedJobRecord(data);
       if (options.view === "full") return fullDetail(data);
       throw new Error(
         'This server did not return a job summary. Use jobs.get(id, { view: "full" }).'

@@ -208,6 +208,18 @@ describe("rest: jobs", () => {
       );
     });
 
+    it("reads both detail views when no correlation ID was assigned", async () => {
+      const { client, jobs } = setup();
+      const { correlation_id: _summaryId, ...summary } = summaryData();
+      const { correlation_id: _fullId, ...full } = fullData();
+      client._http.get = mockRequest(client, { data: summary });
+      expect((await jobs.get(JOB_ID)).correlationId).toBeUndefined();
+      client._http.get = mockRequest(client, { data: full });
+      expect(
+        (await jobs.get(JOB_ID, { view: "full" })).correlationId
+      ).toBeUndefined();
+    });
+
     it("rejects the original detail schema rather than inventing missing fields", async () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, {
@@ -232,15 +244,27 @@ describe("rest: jobs", () => {
       );
     });
 
+    it("rejects a detail without restart counters even if it has a correlation ID", async () => {
+      const { client, jobs } = setup();
+      const { redownload_restart_count, ...older } = fullData();
+      client._http.get = mockRequest(client, { data: older });
+      await expect(jobs.get(JOB_ID, { view: "full" })).rejects.toThrow(
+        /supported full job record/
+      );
+    });
+
     it("joins exclude given as an array", async () => {
       const { client, jobs } = setup();
-      client._http.get = mockRequest(client, { data: fullData() });
+      const { files, metadata, ...data } = fullData();
+      client._http.get = mockRequest(client, { data });
 
-      await jobs.get(JOB_ID, {
+      const detail = await jobs.get(JOB_ID, {
         view: "full",
         exclude: ["files", "metadata"],
       });
 
+      expect(detail).not.toHaveProperty("metadata");
+      expect(detail).not.toHaveProperty("files");
       expect(client._http.get).toHaveBeenCalledWith(
         `api/job/detail/${JOB_ID}`,
         { params: { view: "full", exclude: "files,metadata" } }
@@ -367,13 +391,17 @@ describe("rest: jobs", () => {
       expect(client._http.get).toHaveBeenCalledTimes(1);
     });
 
-    it("rejects a legacy list containing a pre-1.127 record", async () => {
+    it("reads a legacy summary list with no correlation ID", async () => {
       const { client, jobs } = setup();
-      const { correlation_id, ...older } = summaryData();
+      const { correlation_id, ...withoutId } = summaryData();
       client._http.get = mockRequest(client, {
-        data: { result: [summaryData(), older], total: 2, is_empty: false },
+        data: { result: [summaryData(), withoutId], total: 2, is_empty: false },
       });
-      await expect(jobs.getAll()).rejects.toThrow(/1\.127\.0/);
+      const page = await jobs.getAll();
+      expect(page.items.map((job) => job.correlationId)).toEqual([
+        "",
+        undefined,
+      ]);
     });
 
     it.each([{ failed_files_count: undefined }, { priority: 2 }])(
@@ -389,7 +417,14 @@ describe("rest: jobs", () => {
 
     it("returns full items when the server supports full list views", async () => {
       const { client, jobs } = setup();
-      const { files: _files, ...listItem } = fullData();
+      const {
+        files,
+        file_urls,
+        error_messages,
+        last_canceled_by,
+        correlation_id,
+        ...listItem
+      } = fullData();
       client._http.get = mockRequest(client, {
         data: {
           items: [listItem],
@@ -403,6 +438,9 @@ describe("rest: jobs", () => {
       const page = await jobs.getAll({ view: "full" });
       expect(page.items[0].companyId).toBe("c1");
       expect(page.items[0].files).toBeUndefined();
+      expect(page.items[0].lastCanceledBy).toBeUndefined();
+      expect(page.items[0].correlationId).toBeUndefined();
+      expect(page.items[0].metadata).toBe(listItem.metadata);
     });
 
     it("uses defaults 1 and 10 when converting the old shape", async () => {
