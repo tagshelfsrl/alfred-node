@@ -165,27 +165,20 @@ export class AlfredClient {
    */
   private authWithHmac(apiKey: string, secretKey: string) {
     this._http.interceptors.request.use((config) => {
-      // The URL exactly as axios's HTTP adapter will request it: the origin
-      // of baseURL + url, then the path and query of that address as the URL
-      // standard normalises them, then params appended by axios's own
-      // serializer. (getUri() run through `new URL()` would re-encode the
-      // query, e.g. `'` as `%27`, while the adapter sends it unchanged.)
-      const rawUrl = config.url as string;
-      const fullPath =
-        config.baseURL && !/^([a-z][a-z\d+\-.]*:)?\/\//i.test(rawUrl)
-          ? rawUrl
-            ? config.baseURL.replace(/\/?\/$/, "") +
-              "/" +
-              rawUrl.replace(/^\/+/, "")
-            : config.baseURL
-          : rawUrl;
-      const parsed = new URL(fullPath);
+      // The address exactly as axios's HTTP adapter requests it. The adapter
+      // joins baseURL and url, lets the URL standard normalise the path, and
+      // then appends params with its own serializer, which (unlike the URL
+      // standard) leaves characters such as `'` as they are. Signing
+      // `new URL(getUri(config)).href` would sign `%27` while `'` is sent.
+      const joined = new URL(
+        this._http.getUri({ ...config, params: undefined })
+      );
       const url =
-        parsed.origin +
+        joined.origin +
         this._http.getUri({
           ...config,
           baseURL: "",
-          url: parsed.pathname + parsed.search,
+          url: joined.pathname + joined.search,
         });
       // The bytes exactly as they will be sent
       const body = finalizeBody(config);
