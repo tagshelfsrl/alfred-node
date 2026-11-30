@@ -16,6 +16,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   RetryableRequestConfig,
   TransportSettings,
+  assertRequestOrigin,
   isFileTransfer,
   isRetryable,
   refuseRedirectsOutside,
@@ -81,11 +82,12 @@ export class AlfredClient {
   ) {
     this.configuration = configuration;
     this.transport = resolveOptions(options);
+    const { baseURL } = configuration;
 
     // Create default axios instance
     this._http = axios.create({
-      baseURL: this.configuration.baseURL,
-      beforeRedirect: refuseRedirectsOutside(this.configuration.baseURL),
+      baseURL,
+      beforeRedirect: refuseRedirectsOutside(baseURL),
       headers: {
         "Content-Type": "application/json",
         "User-Agent": `alfred-node/${moduleInfo.version}`,
@@ -129,6 +131,10 @@ export class AlfredClient {
 
     // Axios runs this last-registered interceptor before HMAC serializes the body.
     this._http.interceptors.request.use((config) => {
+      assertRequestOrigin(
+        baseURL,
+        this._http.getUri({ ...config, params: null })
+      );
       config.timeout ??= isFileTransfer(config) ? 0 : DEFAULT_TIMEOUT_MS;
       return config;
     });

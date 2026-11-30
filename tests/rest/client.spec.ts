@@ -100,6 +100,10 @@ const catchError = async (promise: Promise<unknown>): Promise<any> => {
   throw new Error("Expected the call to fail");
 };
 
+const jobReply = {
+  data: { id: "1", priority: "normal", failed_files_count: 0 },
+};
+
 const uploadPayload = {
   sessionId: "session-1",
   file: {
@@ -117,7 +121,7 @@ describe("rest: alfred-client", () => {
 
   it("should send a User-Agent identifying the SDK", async () => {
     const { client } = newClient();
-    const calls = stubAdapter(client, () => ({ data: { id: "1" } }));
+    const calls = stubAdapter(client, () => jobReply);
     await client.jobs.get("1");
     expect(calls[0].headers["User-Agent"]).toBe(
       `alfred-node/${moduleInfo.version}`
@@ -147,7 +151,7 @@ describe("rest: client options", () => {
 describe("rest: timeouts", () => {
   it("should apply the default timeout to a normal call", async () => {
     const { client } = newClient();
-    const calls = stubAdapter(client, () => ({ data: {} }));
+    const calls = stubAdapter(client, () => jobReply);
     await client.jobs.get("1");
     expect(calls[0].timeout).toBe(60000);
   });
@@ -232,7 +236,9 @@ describe("rest: timeouts", () => {
 
   it("should apply an explicit timeout to file transfers too", async () => {
     const { client } = newClient({ timeout: 5000 });
-    const calls = stubAdapter(client, () => ({ data: { file_id: "f" } }));
+    const calls = stubAdapter(client, (cfg) =>
+      cfg.method === "get" ? jobReply : { data: { file_id: "f" } }
+    );
     await client.files.uploadFile(uploadPayload);
     await client.jobs.get("1");
     expect(calls[0].timeout).toBe(5000);
@@ -241,7 +247,7 @@ describe("rest: timeouts", () => {
 
   it("should disable the timeout with 0", async () => {
     const { client } = newClient({ timeout: 0 });
-    const calls = stubAdapter(client, () => ({ data: {} }));
+    const calls = stubAdapter(client, () => jobReply);
     await client.jobs.get("1");
     expect(calls[0].timeout).toBe(0);
   });
@@ -360,10 +366,10 @@ describe("rest: retries", () => {
   it("should retry a GET on 503 and succeed", async () => {
     const { client, sleep } = newClient();
     const calls = stubAdapter(client, (_cfg, call) =>
-      call < 3 ? { status: 503 } : { data: { job_id: "1" } }
+      call < 3 ? { status: 503 } : jobReply
     );
-    const job: any = await client.jobs.get("1");
-    expect(job.jobId).toBe("1");
+    const job = await client.jobs.get("1");
+    expect(job.id).toBe("1");
     expect(calls).toHaveLength(3);
     expect(sleep.mock.calls.map((c) => c[0])).toEqual([500, 1000]);
   });
@@ -398,7 +404,7 @@ describe("rest: retries", () => {
     const { client } = newClient();
     const calls = stubAdapter(client, (cfg, call) => {
       if (call === 1) throw networkError(cfg, "ECONNRESET");
-      return { data: {} };
+      return jobReply;
     });
     await client.jobs.get("1");
     expect(calls).toHaveLength(2);
@@ -471,7 +477,7 @@ describe("rest: retries", () => {
     try {
       const client = new AlfredClient(config, auth);
       const calls = stubAdapter(client, (_cfg, call) =>
-        call === 1 ? { status: 504 } : { data: {} }
+        call === 1 ? { status: 504 } : jobReply
       );
       const promise = client.jobs.get("1");
       await jest.advanceTimersByTimeAsync(499);
@@ -493,7 +499,7 @@ describe("rest: oauth", () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
         return { data: { access_token: ACCESS_TOKEN } };
       }
-      return { data: {} };
+      return jobReply;
     });
     await Promise.all([
       client.jobs.get("1"),
@@ -518,7 +524,7 @@ describe("rest: oauth", () => {
       }
       return cfg.headers.Authorization === "Bearer token-1"
         ? { status: 401 }
-        : { data: {} };
+        : jobReply;
     });
     await client.jobs.get("1");
     expect(tokens).toBe(2);
@@ -561,9 +567,7 @@ describe("rest: oauth", () => {
   it("should reuse the token for later calls", async () => {
     const client = oauthClient();
     const calls = stubAdapter(client, (cfg) =>
-      cfg.url === "/token"
-        ? { data: { access_token: ACCESS_TOKEN } }
-        : { data: {} }
+      cfg.url === "/token" ? { data: { access_token: ACCESS_TOKEN } } : jobReply
     );
     await client.jobs.get("1");
     await client.jobs.get("2");
@@ -765,6 +769,41 @@ describe("rest: oauth refused sign-in", () => {
   );
 });
 
+describe("rest: request origin", () => {
+  it.each([
+    ["API key", auth],
+    ["OAuth", { oauth: { username: "test", password: "test" } }],
+    ["HMAC", { hmac: { apiKey: "a2V5", secretKey: "test" } }],
+  ] as const)(
+    "should reject off-origin requests before %s authentication",
+    async (_method, credentials) => {
+      const client = new AlfredClient(config, credentials);
+      const calls = stubAdapter(client, () => ({ data: {} }));
+      for (const request of [
+        { url: "https://other.invalid/api" },
+        { url: "api", baseURL: "https://other.invalid" },
+        { url: "//other.invalid/api" },
+        { url: "api", baseURL: "" },
+      ]) {
+        await expect(client._http.request(request)).rejects.toThrow(
+          new ConfigurationError(
+            "The request URL must resolve to the configured Alfred origin."
+          )
+        );
+      }
+      expect(calls).toHaveLength(0);
+    }
+  );
+
+  it("should allow absolute and base-relative requests on the configured origin", async () => {
+    const { client } = newClient();
+    const calls = stubAdapter(client, () => jobReply);
+    await client._http.get(`${config.baseURL}:443/api`);
+    await client._http.get("detail", { baseURL: `${config.baseURL}/api` });
+    expect(calls).toHaveLength(2);
+  });
+});
+
 describe("rest: redirects", () => {
   describe("isSameOrigin", () => {
     const base = "https://app.tagshelf.com/";
@@ -927,7 +966,7 @@ describe("rest: credentials stay private", () => {
       const calls = stubAdapter(client, (cfg) =>
         cfg.url === "/token"
           ? { data: { access_token: ACCESS_TOKEN } }
-          : { data: {} }
+          : jobReply
       );
       await client.jobs.get("1");
       // A credential was really sent with the request
@@ -976,7 +1015,7 @@ describe("rest: ALFRED_API_KEY environment variable", () => {
 
   const sent = async (client: AlfredClient) => {
     const calls = stubAdapter(client, (cfg) =>
-      cfg.url === "/token" ? { data: { access_token: ACCESS_TOKEN } } : {}
+      cfg.url === "/token" ? { data: { access_token: ACCESS_TOKEN } } : jobReply
     );
     await client.jobs.get("1");
     const last = calls[calls.length - 1];

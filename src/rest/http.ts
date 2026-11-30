@@ -104,6 +104,22 @@ export function isSameOrigin(baseURL: string, target: string): boolean {
   );
 }
 
+function absoluteURL(value: string): URL | undefined {
+  try {
+    return new URL(value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function assertRequestOrigin(baseURL: string, requestURL: string): void {
+  const target = absoluteURL(requestURL);
+  if (!target || !isSameOrigin(baseURL, target.href))
+    throw new ConfigurationError(
+      "The request URL must resolve to the configured Alfred origin."
+    );
+}
+
 /**
  * Returns an axios `beforeRedirect` hook that refuses any redirect leaving the origin of
  * `baseURL`, so credentials and request bodies are never sent to another host. A redirect whose
@@ -111,12 +127,7 @@ export function isSameOrigin(baseURL: string, target: string): boolean {
  */
 export function refuseRedirectsOutside(baseURL: string) {
   return (options: Record<string, any>): void => {
-    let target: URL | undefined;
-    try {
-      target = new URL(options.href);
-    } catch {
-      target = undefined;
-    }
+    const target = absoluteURL(options.href);
     if (target && isSameOrigin(baseURL, target.href)) return;
     const where = target ? ` (${target.origin}${target.pathname})` : "";
     throw new Error(`the redirect to another host${where} was refused`);

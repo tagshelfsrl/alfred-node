@@ -769,7 +769,7 @@ interface ClientOptions {
 | `timeout` | `60000` | How long a request may take, in milliseconds. `0` disables the timeout. When you leave it out, file uploads and downloads have no timeout; when you set it, it applies to every request. A `timeout` set on a single request, including `0`, takes precedence. |
 | `maxRetries` | `2` | How many times a read (`GET`) is tried again after a network error, a timeout, or an HTTP 429, 502, 503 or 504. `0` disables retries. Calls that create or change something are never retried. |
 
-Negative values are rejected with a `ConfigurationError`. Every request sends a `User-Agent: alfred-node/<version>` header. The client only talks to the host of the configured base URL: it follows a redirect only when it stays on the same scheme, host and port, and refuses any other redirect with a `RequestError`, so your credentials are never sent elsewhere. See [Error Handling](#error-handling) for details.
+Negative values are rejected with a `ConfigurationError`. Every request sends a `User-Agent: alfred-node/<version>` header. The request URL must resolve to the same scheme, host and port as the configured base URL. The client rejects any other destination with a `ConfigurationError` before signing in or adding credentials. It also refuses cross-origin redirects with a `RequestError`. See [Error Handling](#error-handling) for details.
 
 ### Error Handling
 
