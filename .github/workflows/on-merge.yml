@@ -6,9 +6,10 @@ on:
       - master
       - development
 
+# Read-only by default: the test job runs project and dependency code on every
+# push. Only the release job, which runs for master alone, may write.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   test:
@@ -19,6 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -41,6 +43,9 @@ jobs:
     needs: [test]
     if: github.ref_name == 'master'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
