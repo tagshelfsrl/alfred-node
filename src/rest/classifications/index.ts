@@ -96,6 +96,10 @@ export class Classifications {
   async get(classificationId: string): Promise<Classification> {
     if (!classificationId || !classificationId.trim())
       throw new Error("classificationId is required.");
+    // Encoding leaves `.` and `..` as they are, and a URL treats them as
+    // "this folder" and "the folder above", which would change the endpoint.
+    if (classificationId === "." || classificationId === "..")
+      throw new Error("classificationId is not a valid id.");
 
     const resp = await this.client._http.get<Classification>(
       `api/classify/${encodeURIComponent(classificationId)}`

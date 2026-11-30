@@ -225,6 +225,18 @@ describe("rest: classifications", () => {
     expect(client._http.get).not.toHaveBeenCalled();
   });
 
+  it.each([".", ".."])(
+    "should throw on %p, which a URL would read as path navigation",
+    async (id) => {
+      client._http.get = mockRequest(client, { data: {} });
+
+      await expect(classifications.get(id)).rejects.toThrow(
+        "classificationId is not a valid id."
+      );
+      expect(client._http.get).not.toHaveBeenCalled();
+    }
+  );
+
   it("should return the same instance on repeated access", () => {
     expect(client.classifications).toBe(client.classifications);
     expect(client.classifications).toBeInstanceOf(Classifications);
