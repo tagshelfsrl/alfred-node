@@ -22,10 +22,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A current Node for the lint tooling; pull requests already test on
+      # every supported version, 18 included.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22
 
       - name: Install deps
         run: npm ci
