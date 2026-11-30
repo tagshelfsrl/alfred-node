@@ -18,6 +18,11 @@ const requireJobId = (jobId: string): string => {
   if (typeof jobId !== "string" || jobId.trim() === "") {
     throw new Error("jobId is required.");
   }
+  // Encoding leaves `.` and `..` as they are, and a URL treats them as
+  // "this folder" and "the folder above", which would change the endpoint.
+  if (jobId === "." || jobId === "..") {
+    throw new Error("jobId is not a valid id.");
+  }
   return jobId;
 };
 

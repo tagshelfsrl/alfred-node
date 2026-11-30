@@ -343,6 +343,22 @@ describe("rest: jobs", () => {
       expect(client._http.get).not.toHaveBeenCalled();
       expect(client._http.post).not.toHaveBeenCalled();
     });
+
+    it.each([".", ".."])(
+      "throws without a request for %p, which a URL would read as path navigation",
+      async (id) => {
+        const { client, jobs } = setup();
+        client._http.get = jest.fn();
+        client._http.post = jest.fn();
+
+        await expect(jobs.get(id)).rejects.toThrow("jobId is not a valid id.");
+        await expect(jobs.cancel(id)).rejects.toThrow(
+          "jobId is not a valid id."
+        );
+        expect(client._http.get).not.toHaveBeenCalled();
+        expect(client._http.post).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe("create", () => {
