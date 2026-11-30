@@ -164,9 +164,28 @@ export function retryDelay(err: AxiosError, attempt: number): number {
   return BASE_BACKOFF_MS * Math.pow(2, attempt);
 }
 
-/** Waits the given number of milliseconds. */
-export const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+/** Waits between attempts without holding a cancelled request open. */
+export const sleep = (
+  ms: number,
+  config: InternalAxiosRequestConfig
+): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const { signal } = config;
+    const abort = () => {
+      clearTimeout(timer);
+      reject(
+        toAlfredError(
+          new AxiosError("canceled", AxiosError.ERR_CANCELED, config)
+        )
+      );
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener?.("abort", abort);
+      resolve();
+    }, ms);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener?.("abort", abort, { once: true });
+  });
 
 /**
  * Converts anything a request can fail with into an {@link AlfredError} that holds no request

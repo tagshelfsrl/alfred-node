@@ -830,7 +830,7 @@ With OAuth, if Alfred refuses the username and password, the client throws a `Co
 
 Each request times out after 60 seconds by default. File uploads and downloads have no timeout unless you set one, because large files can take longer.
 
-Reads (`GET` requests) that fail for a temporary reason are tried again up to 2 more times: when there was no answer at all (a network error or a timeout), or when Alfred answered 429, 502, 503 or 504. The client waits as long as Alfred's `Retry-After` header asks (at most 30 seconds), or otherwise 0.5 seconds, then 1 second, then 2 seconds and so on.
+Reads (`GET` requests) that fail for a temporary reason are tried again up to 2 more times: when there was no answer at all (a network error or a timeout), or when Alfred answered 429, 502, 503 or 504. The client waits as long as Alfred's `Retry-After` header asks (at most 30 seconds), or otherwise 0.5 seconds, then 1 second, then 2 seconds and so on. Aborting the request's `AbortSignal` during that wait cancels the retry immediately.
 
 Calls that create or change something (uploads, creating sessions and jobs, and any other `POST`, `PUT`, `PATCH` or `DELETE`) are never tried again. If such a call times out or the connection drops, Alfred may already have done the work, so sending it again could create a duplicate. Before you retry one yourself, check whether the first attempt went through.
 

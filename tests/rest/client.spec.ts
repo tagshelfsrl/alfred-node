@@ -445,7 +445,7 @@ describe("rest: retries", () => {
     expect(err.message).toBe(
       "API calls quota exceeded! maximum admitted 2500 per Minute."
     );
-    expect(sleep).toHaveBeenCalledWith(5000);
+    expect(sleep.mock.calls[0][0]).toBe(5000);
   });
 
   it("should cap Retry-After at 30 seconds", async () => {
@@ -456,7 +456,7 @@ describe("rest: retries", () => {
     }));
     const err = await catchError(client.jobs.get("1"));
     expect(err.retryAfter).toBe(120);
-    expect(sleep).toHaveBeenCalledWith(30000);
+    expect(sleep.mock.calls[0][0]).toBe(30000);
   });
 
   it("should honour Retry-After given as an HTTP date", async () => {
@@ -472,23 +472,64 @@ describe("rest: retries", () => {
     expect(sleep.mock.calls[0][0]).toBeLessThanOrEqual(9000);
   });
 
-  it("should wait with real timers by default", async () => {
-    jest.useFakeTimers();
-    try {
-      const client = new AlfredClient(config, auth);
-      const calls = stubAdapter(client, (_cfg, call) =>
-        call === 1 ? { status: 504 } : jobReply
-      );
-      const promise = client.jobs.get("1");
-      await jest.advanceTimersByTimeAsync(499);
-      expect(calls).toHaveLength(1);
-      await jest.advanceTimersByTimeAsync(1);
-      await promise;
-      expect(calls).toHaveLength(2);
-    } finally {
-      jest.useRealTimers();
+  it.each([undefined, new AbortController().signal])(
+    "should wait the full delay for an uncancelled retry (%p)",
+    async (signal) => {
+      jest.useFakeTimers();
+      try {
+        const client = new AlfredClient(config, auth);
+        const calls = stubAdapter(client, (_cfg, call) =>
+          call === 1 ? { status: 504 } : jobReply
+        );
+        const promise = client._http.get("api/job/detail/1", { signal });
+        await jest.advanceTimersByTimeAsync(499);
+        expect(calls).toHaveLength(1);
+        await jest.advanceTimersByTimeAsync(1);
+        await promise;
+        expect(calls).toHaveLength(2);
+      } finally {
+        jest.useRealTimers();
+      }
     }
-  });
+  );
+
+  it.each(["before", "during"])(
+    "should cancel %s the retry wait without dispatching again",
+    async (when) => {
+      jest.useFakeTimers();
+      try {
+        const controller = new AbortController();
+        const client = new AlfredClient(config, auth);
+        const calls = stubAdapter(client, () => ({
+          status: 503,
+          headers: { "Retry-After": "30" },
+        }));
+        if (when === "before") {
+          const wait = client._sleep;
+          client._sleep = (ms, cfg) => {
+            controller.abort();
+            return wait(ms, cfg);
+          };
+        }
+        const result = catchError(
+          client._http.get("api/job/detail/1", { signal: controller.signal })
+        );
+        await jest.advanceTimersByTimeAsync(0);
+        controller.abort();
+        const error = await result;
+        expect(error).toBeInstanceOf(RequestError);
+        expect(error).toMatchObject({
+          code: "ERR_CANCELED",
+          method: "GET",
+          url: "api/job/detail/1",
+        });
+        expect(jest.getTimerCount()).toBe(0);
+        expect(calls).toHaveLength(1);
+      } finally {
+        jest.useRealTimers();
+      }
+    }
+  );
 });
 
 describe("rest: oauth", () => {
