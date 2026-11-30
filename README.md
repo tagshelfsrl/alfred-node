@@ -511,9 +511,9 @@ console.log(job.files, job.metadata);
 
 `JobResult` is still exported as an alias of `JobFull` and is deprecated.
 
-If your server predates Alfred 1.130.0, use `jobs.getAll()` for summaries and `jobs.get(id, { view: "full" })` for details. Those servers ignore `view`. The SDK rejects a request for a detail summary or a full list on those servers rather than returning the wrong record type.
+On Alfred 1.127.x–1.129.x, use `jobs.getAll()` for summaries and `jobs.get(id, { view: "full" })` for details. These versions ignore `view`; asking for a detail summary or a full list throws instead of returning the wrong type. Their files do not include `groupRole`, `isProcessingUnit` or `isResultReady`. Older job records lack the fields these methods require and are not supported.
 
-Note that the summary's `priority` is lowercase (`"high"`), while the full view's is capitalised (`"High"`).
+The summary's `priority` is lowercase (`"high"`), while the full view's is capitalised (`"High"`). If an otherwise compatible detail record sends a numeric priority, the SDK maps `0`–`3` to `Low`, `Normal`, `High` and `Urgent`. It rejects unknown numbers rather than guessing a name.
 
 ### List Jobs
 
@@ -1319,7 +1319,7 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 | `creationDate` | string | Creation date |
 | `updateDate` | string | Update date |
 
-`JobFile`: `id`, `creationDate`, `updateDate`, `fileName`, `contentType`, `tagName`, `isParent`, `isChildren`, `groupRole` (`standalone`, `virtual` or `member`), `groupId?`, `parentId?`, `isProcessingUnit` (the file is classified and extracted in its own right, not a split parent or a page of a grouped document), `isResultReady` (an automated result exists and can be read; review may still be pending), `status` and `isReextracting`.
+`JobFile`: `id`, `creationDate`, `updateDate`, `fileName`, `contentType`, `tagName`, `isParent`, `isChildren`, `groupRole?` (`standalone`, `virtual` or `member`), `groupId?`, `parentId?`, `isProcessingUnit?` (the file is classified and extracted in its own right, not a split parent or a page of a grouped document), `isResultReady?` (an automated result exists and can be read; review may still be pending), `status` and `isReextracting`. The grouping and readiness fields are available starting with Alfred 1.130.0.
 
 ---
 
@@ -1335,7 +1335,7 @@ getAll(options?: ListJobsOptions): Promise<JobPage<JobSummary | JobFull>>;
 
 ***Description***
 
-Lists jobs one page at a time. The SDK sends both spellings of the paging parameters and converts the older `{ result, total, isEmpty }` summary list into the same page shape. Full lists require Alfred 1.130.0 or later. If a legacy response omits its total, the SDK infers it only when the page proves where the list ends; otherwise it throws rather than reporting a false `hasMore`.
+Lists jobs one page at a time. The SDK sends both spellings of the paging parameters and converts the Alfred 1.127.x–1.129.x `{ result, total, isEmpty }` summary list into the same page shape. Full lists require Alfred 1.130.0 or later. If a legacy response omits its total, the SDK infers it only when the page proves where the list ends; otherwise it throws rather than reporting a false `hasMore`.
 
 ***Parameters***
 - `options` (optional):

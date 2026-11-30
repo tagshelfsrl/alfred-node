@@ -38,9 +38,13 @@ const fullData = () => ({
   user_name: "user@example.com",
   channel: "api",
   correlation_id: "order-42",
+  source: "",
+  container: "",
+  remote_file_name: "",
   merge: false,
   decompose: false,
   propagate_metadata: false,
+  parent_file_prefix: "",
   metadata: '{\r\n  "source": "x"\r\n}',
   file_count: 1,
   total_file_count: 1,
@@ -65,10 +69,20 @@ const fullData = () => ({
     },
   ],
   retries: 0,
+  cancel_count: 0,
+  restart_count: 0,
+  cached_restart_count: 0,
+  redownload_restart_count: 0,
+  restarted_by: "",
+  exceeded_retries: false,
+  file_urls: [],
+  error_messages: [],
   stage: "completed",
   priority: "Normal",
   has_failed_files: false,
   has_broken_input_sources: false,
+  creation_date: "2026-11-26T16:34:41.94Z",
+  update_date: "2026-11-26T16:35:41.94Z",
 });
 
 describe("rest: jobs", () => {
@@ -147,13 +161,75 @@ describe("rest: jobs", () => {
 
     it("does not return a legacy detail as a summary when the server ignores view", async () => {
       const { client, jobs } = setup();
-      client._http.get = mockRequest(client, { data: fullData() });
+      const { files, ...job } = fullData();
+      const { group_role, is_processing_unit, is_result_ready, ...file } =
+        files[0];
+      client._http.get = mockRequest(client, {
+        data: { ...job, files: [file] },
+      });
 
       await expect(jobs.get(JOB_ID)).rejects.toThrow(/view: "full"/);
       await expect(jobs.get(JOB_ID, { view: "summary" })).rejects.toThrow(
         /view: "full"/
       );
-      expect((await jobs.get(JOB_ID, { view: "full" })).companyId).toBe("c1");
+      const detail = await jobs.get(JOB_ID, { view: "full" });
+      expect(detail.priority.toLowerCase()).toBe("normal");
+      expect(detail.files?.[0].fileName).toBe("a.pdf");
+      expect(detail.files?.[0].groupRole).toBeUndefined();
+      expect(detail.files?.[0].isProcessingUnit).toBeUndefined();
+      expect(detail.files?.[0].isResultReady).toBeUndefined();
+    });
+
+    it.each([
+      [0, "Low"],
+      [1, "Normal"],
+      [2, "High"],
+      [3, "Urgent"],
+      ["Expedited", "Expedited"],
+    ])(
+      "returns priority %s as the string %s on a full record",
+      async (priority, name) => {
+        const { client, jobs } = setup();
+        client._http.get = mockRequest(client, {
+          data: { ...fullData(), priority },
+        });
+        const detail = await jobs.get(JOB_ID, { view: "full" });
+        expect(detail.priority).toBe(name);
+      }
+    );
+
+    it("does not invent a name for an unknown numeric priority", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, {
+        data: { ...fullData(), priority: 4 },
+      });
+      await expect(jobs.get(JOB_ID, { view: "full" })).rejects.toThrow(
+        /priority/
+      );
+    });
+
+    it("rejects the original detail schema rather than inventing missing fields", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, {
+        data: {
+          id: JOB_ID,
+          company_id: "c1",
+          has_job_request_info: true,
+          priority: 2,
+          metadata: {},
+        },
+      });
+      await expect(jobs.get(JOB_ID, { view: "full" })).rejects.toThrow(
+        /1\.127\.0/
+      );
+    });
+
+    it("does not expose a summary as full", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: summaryData() });
+      await expect(jobs.get(JOB_ID, { view: "full" })).rejects.toThrow(
+        /full job record/
+      );
     });
 
     it("joins exclude given as an array", async () => {
@@ -290,6 +366,26 @@ describe("rest: jobs", () => {
       await expect(jobs.getAll({ view: "full" })).rejects.toThrow(/getAll\(\)/);
       expect(client._http.get).toHaveBeenCalledTimes(1);
     });
+
+    it("rejects a legacy list containing a pre-1.127 record", async () => {
+      const { client, jobs } = setup();
+      const { correlation_id, ...older } = summaryData();
+      client._http.get = mockRequest(client, {
+        data: { result: [summaryData(), older], total: 2, is_empty: false },
+      });
+      await expect(jobs.getAll()).rejects.toThrow(/1\.127\.0/);
+    });
+
+    it.each([{ failed_files_count: undefined }, { priority: 2 }])(
+      "does not expose an incompatible legacy summary as a typed list item",
+      async (fields) => {
+        const { client, jobs } = setup();
+        client._http.get = mockRequest(client, {
+          data: { result: [{ ...summaryData(), ...fields }], total: 1 },
+        });
+        await expect(jobs.getAll()).rejects.toThrow(/supported job summary/);
+      }
+    );
 
     it("returns full items when the server supports full list views", async () => {
       const { client, jobs } = setup();

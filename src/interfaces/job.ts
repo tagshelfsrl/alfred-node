@@ -144,16 +144,16 @@ export interface JobFile {
   isParent: boolean;
   /** The file is a page or child of a parent file. */
   isChildren: boolean;
-  /** Whether the file stands alone, is a virtual grouped document, or a page of one. */
-  groupRole: JobFileGroupRole;
+  /** Whether the file stands alone, is a virtual grouped document, or a page of one (Alfred 1.130.0+). */
+  groupRole?: JobFileGroupRole;
   /** ID of the group the file belongs to, when grouped. */
   groupId?: string;
   /** ID of the parent file, when this is a child. */
   parentId?: string;
-  /** The file is classified and extracted in its own right, i.e. not a split parent and not a page of a grouped document. */
-  isProcessingUnit: boolean;
-  /** An automated result exists and can be read; review may still be pending. */
-  isResultReady: boolean;
+  /** The file is classified and extracted in its own right, i.e. not a split parent and not a page of a grouped document (Alfred 1.130.0+). */
+  isProcessingUnit?: boolean;
+  /** An automated result exists and can be read; review may still be pending (Alfred 1.130.0+). */
+  isResultReady?: boolean;
   /** Current processing status. */
   status: JobFileStatus;
   /** The file is being extracted again. */

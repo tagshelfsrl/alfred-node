@@ -29,6 +29,39 @@ const requireJobId = (jobId: string): string => {
 const formatDate = (value: string | Date): string =>
   value instanceof Date ? value.toISOString().slice(0, 10) : value;
 
+type FullDetailResponse = Omit<JobFull, "priority"> & {
+  priority: string | number;
+};
+
+const fullPriorityNames = ["Low", "Normal", "High", "Urgent"] as const;
+
+const fullDetail = (data: FullDetailResponse): JobFull => {
+  const priority =
+    typeof data.priority === "number"
+      ? fullPriorityNames[data.priority]
+      : data.priority;
+  if (typeof priority !== "string") {
+    throw new Error("This server returned an unrecognized job priority.");
+  }
+  return { ...data, priority };
+};
+
+const requireSupportedJobRecord = (job: { correlationId?: unknown }): void => {
+  if (typeof job.correlationId !== "string") {
+    throw new Error("Reading job records requires Alfred 1.127.0 or later.");
+  }
+};
+
+const requireJobSummary = (job: JobSummary): void => {
+  requireSupportedJobRecord(job);
+  if (
+    typeof job.failedFilesCount !== "number" ||
+    typeof job.priority !== "string"
+  ) {
+    throw new Error("This server did not return a supported job summary.");
+  }
+};
+
 export class Jobs {
   constructor(private client: AlfredClient) {}
 
@@ -87,16 +120,21 @@ export class Jobs {
     const excluded = exclude.map((f) => f.trim()).filter((f) => f !== "");
     if (excluded.length > 0) params.exclude = excluded.join(",");
 
-    const response = await this.client._http.get<JobSummary | JobFull>(
-      `api/job/detail/${encodeURIComponent(jobId)}`,
-      { params }
-    );
-    if (options.view !== "full" && !("failedFilesCount" in response.data)) {
+    const { data } = await this.client._http.get<
+      JobSummary | FullDetailResponse
+    >(`api/job/detail/${encodeURIComponent(jobId)}`, { params });
+    if ("companyId" in data) {
+      requireSupportedJobRecord(data);
+      if (options.view === "full") return fullDetail(data);
       throw new Error(
         'This server did not return a job summary. Use jobs.get(id, { view: "full" }).'
       );
     }
-    return response.data;
+    if (options.view === "full") {
+      throw new Error("This server did not return a full job record.");
+    }
+    requireJobSummary(data);
+    return data;
   }
 
   /**
@@ -148,6 +186,7 @@ export class Jobs {
     const page = options.page ?? 1;
     const pageSize = options.pageSize ?? 10;
     const items = data.result;
+    items.forEach(requireJobSummary);
     if (
       data.total == null &&
       (items.length >= pageSize || (page > 1 && items.length === 0))
