@@ -83,11 +83,11 @@ export class AlfredClient {
     this.configuration = configuration;
     this.transport = resolveOptions(options);
     const { baseURL } = configuration;
+    const redirectGuard = refuseRedirectsOutside(baseURL);
 
     // Create default axios instance
     this._http = axios.create({
       baseURL,
-      beforeRedirect: refuseRedirectsOutside(baseURL),
       headers: {
         "Content-Type": "application/json",
         "User-Agent": `alfred-node/${moduleInfo.version}`,
@@ -135,6 +135,14 @@ export class AlfredClient {
         baseURL,
         this._http.getUri({ ...config, params: null })
       );
+      if (
+        config.beforeRedirect !== undefined &&
+        config.beforeRedirect !== redirectGuard
+      )
+        throw new ConfigurationError(
+          "Custom beforeRedirect hooks are not supported; the SDK enforces same-origin redirects."
+        );
+      config.beforeRedirect = redirectGuard;
       config.timeout ??= isFileTransfer(config) ? 0 : DEFAULT_TIMEOUT_MS;
       return config;
     });

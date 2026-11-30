@@ -805,6 +805,31 @@ describe("rest: request origin", () => {
 });
 
 describe("rest: redirects", () => {
+  it.each(["request", "instance"])(
+    "should reject a custom %s redirect hook before sign-in",
+    async (scope) => {
+      const client = oauthClient();
+      const calls = stubAdapter(client, () => jobReply);
+      const beforeRedirect = jest.fn();
+      if (scope === "instance")
+        client._http.defaults.beforeRedirect = beforeRedirect;
+      const request = scope === "request" ? { beforeRedirect } : {};
+      await expect(
+        client._http.get("api/job/detail/1", request)
+      ).rejects.toThrow(ConfigurationError);
+      expect(calls).toHaveLength(0);
+      expect(beforeRedirect).not.toHaveBeenCalled();
+    }
+  );
+
+  it("should preserve the option to disable redirects", async () => {
+    const { client } = newClient();
+    const calls = stubAdapter(client, () => jobReply);
+    await client._http.get("api/job/detail/1", { maxRedirects: 0 });
+    expect(calls[0].maxRedirects).toBe(0);
+    expect(calls[0].beforeRedirect).toEqual(expect.any(Function));
+  });
+
   describe("isSameOrigin", () => {
     const base = "https://app.tagshelf.com/";
     it.each([
