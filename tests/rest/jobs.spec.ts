@@ -1,7 +1,13 @@
 import Jobs from "../../src/rest/jobs";
 import { mockRequest } from "../mock-utils";
 import { AlfredClient, Configuration } from "../../src";
-import type { CreateJob, GetJobOptions, JobFull, JobSummary } from "../../src";
+import type {
+  CreateJob,
+  GetJobOptions,
+  JobFile,
+  JobFull,
+  JobSummary,
+} from "../../src";
 
 const config = Configuration.v1("staging");
 const auth = { apiKey: "AXXXXXXXX" };
@@ -153,10 +159,29 @@ describe("rest: jobs", () => {
       expect(resp.metadata).toBe('{\r\n  "source": "x"\r\n}');
       expect(resp.files?.[0].isProcessingUnit).toBe(true);
       expect(resp.files?.[0].groupRole).toBe("standalone");
+      expect(resp.files?.[0].tagName).toBe("INVOICE");
       expect(client._http.get).toHaveBeenCalledWith(
         `api/job/detail/${JOB_ID}`,
         { params: { view: "full" } }
       );
+    });
+
+    it("reads unclassified files before they have a tag name", async () => {
+      const { client, jobs } = setup();
+      const { files, ...job } = fullData();
+      const { tag_name, ...file } = files[0];
+      client._http.get = mockRequest(client, {
+        data: {
+          ...job,
+          stage: "in_progress",
+          finished_files: 0,
+          files: [{ ...file, status: "classifying", is_result_ready: false }],
+        },
+      });
+      const detail = await jobs.get(JOB_ID, { view: "full" });
+      const unassignedTag: JobFile["tagName"] = undefined;
+      expect(detail.files?.[0].status).toBe("classifying");
+      expect(detail.files?.[0].tagName).toBe(unassignedTag);
     });
 
     it("does not return a legacy detail as a summary when the server ignores view", async () => {

@@ -138,8 +138,8 @@ export interface JobFile {
   updateDate: string;
   fileName: string;
   contentType: string;
-  /** Name of the tag (document type) the file was classified as. */
-  tagName: string;
+  /** Name of the assigned tag (document type); empty or absent before classification. */
+  tagName?: string;
   /** The file was split into pages or children. */
   isParent: boolean;
   /** The file is a page or child of a parent file. */

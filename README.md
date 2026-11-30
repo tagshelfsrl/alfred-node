@@ -1319,7 +1319,7 @@ Retrieves a job by its ID. Since Alfred 1.130.0 the default answer is the summar
 | `creationDate` | string | Creation date |
 | `updateDate` | string | Update date |
 
-`JobFile`: `id`, `creationDate`, `updateDate`, `fileName`, `contentType`, `tagName`, `isParent`, `isChildren`, `groupRole?` (`standalone`, `virtual` or `member`), `groupId?`, `parentId?`, `isProcessingUnit?` (the file is classified and extracted in its own right, not a split parent or a page of a grouped document), `isResultReady?` (an automated result exists and can be read; review may still be pending), `status` and `isReextracting`. The grouping and readiness fields are available starting with Alfred 1.130.0.
+`JobFile`: `id`, `creationDate`, `updateDate`, `fileName`, `contentType`, `tagName?` (empty or absent until the file is classified), `isParent`, `isChildren`, `groupRole?` (`standalone`, `virtual` or `member`), `groupId?`, `parentId?`, `isProcessingUnit?` (the file is classified and extracted in its own right, not a split parent or a page of a grouped document), `isResultReady?` (an automated result exists and can be read; review may still be pending), `status` and `isReextracting`. The grouping and readiness fields are available starting with Alfred 1.130.0.
 
 ---
 
