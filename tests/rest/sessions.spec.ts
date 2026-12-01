@@ -6,26 +6,21 @@ const config = Configuration.v1("staging");
 const auth = { apiKey: "AXXXXXXXX" };
 
 describe("rest: sessions", () => {
-  it("should create a deferred session", async () => {
+  it("opens a session and returns Alfred's answer as it was sent", async () => {
     const client = new AlfredClient(config, auth);
+    const answer = { session_id: "123" };
+    client._http.post = mockRequest(client, { data: answer });
 
-    client._http.post = mockRequest(client, {
-      data: {
-        sessionId: "123",
-      },
-    });
+    const resp = await new Sessions(client).create();
 
-    const sessions = new Sessions(client);
-    const resp = await sessions.create();
-
-    expect(resp.sessionId).toBe("123");
+    expect(resp).toBe(answer);
+    expect(resp.session_id).toBe("123");
     expect(client._http.post).toHaveBeenCalledWith("/api/deferred/create");
   });
 
-  it("should get a deferred session", async () => {
+  it("reads a session with the API's field names", async () => {
     const client = new AlfredClient(config, auth);
     const sessionId = "123";
-
     client._http.get = mockRequest(client, {
       data: {
         id: sessionId,
@@ -34,18 +29,21 @@ describe("rest: sessions", () => {
         status: "open",
         user_name: "test",
         company_id: "123",
-        job_id: null,
       },
     });
 
-    const sessions = new Sessions(client);
-    const resp = await sessions.get(sessionId);
+    const resp = await new Sessions(client).get(sessionId);
 
-    expect(resp.id).toBe(sessionId);
-    expect(resp.creationDate).toBe("2021-01-01T00:00:00Z");
-    expect(resp.updateDate).toBe("2021-01-01T00:00:00Z");
-    expect(resp.status).toBe("open");
-    expect(resp.userName).toBe("test");
+    expect(resp).toEqual({
+      id: sessionId,
+      creation_date: "2021-01-01T00:00:00Z",
+      update_date: "2021-01-01T00:00:00Z",
+      status: "open",
+      user_name: "test",
+      company_id: "123",
+    });
+    // Alfred leaves job_id out until the session has a job.
+    expect(resp.job_id).toBeUndefined();
     expect(client._http.get).toHaveBeenCalledWith(
       `/api/deferred/detail/${sessionId}`
     );

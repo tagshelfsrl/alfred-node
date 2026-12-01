@@ -1,7 +1,11 @@
 /**
  * Names of the events Alfred sends to the real-time client. Each one arrives
  * inside a stream (`job_event`, `file_event` or `bulk_task_event`) and is the
- * value of the payload's `eventName`.
+ * value of the payload's `event_name`.
+ *
+ * Every name here is one the API defines. Some are defined but not sent today;
+ * their comments say so. A subscription to such a name is valid and is simply
+ * never called.
  */
 export enum AlfredEvent {
   // Job Events
@@ -11,7 +15,7 @@ export enum AlfredEvent {
   JobStageUpdate = "alfred_event_job_stage_update",
   /**
    * A job that used up its retries. Alfred before 1.131.0 sends it under the
-   * name `alfred_event_job_retry` (with `exceededRetries: true`); the SDK
+   * name `alfred_event_job_retry` (with `exceeded_retries: true`); the SDK
    * delivers both to subscribers of this name.
    */
   JobExceededRetries = "alfred_event_job_exceeded_retries",
@@ -20,21 +24,24 @@ export enum AlfredEvent {
   JobCancelled = "alfred_event_job_cancelled",
   JobExpired = "alfred_event_job_expired",
   /**
-   * @deprecated Not sent from Alfred 1.131.0. Before that version it was only
-   * sent for a job that used up its retries; subscribe to
+   * @deprecated The API defines this name, but Alfred from 1.131.0 does not
+   * send it. Before that version it was only sent for a job that used up its
+   * retries; subscribe to
    * {@link AlfredEvent.JobExceededRetries} instead.
    */
   JobRetry = "alfred_event_job_retry",
 
   // File Events
+  /** A file was created. The API defines this name but does not send it today. */
   FileCreate = "alfred_event_file_create",
   FileStatusUpdate = "alfred_event_file_status_update",
   FileMove = "alfred_event_file_move",
   FileDone = "alfred_event_file_done",
+  /** A file was updated. The API defines this name but does not send it today. */
   FileUpdate = "alfred_event_file_update",
   /**
    * A document type removed from a file. Alfred before 1.131.0 sends it under
-   * the name `alfred_event_file_change_tag` (with `tagBeingRemovedId`); the
+   * the name `alfred_event_file_change_tag` (with `tag_being_removed_id`); the
    * SDK delivers both to subscribers of this name.
    */
   FileRemoveTag = "alfred_event_file_remove_tag",
@@ -55,9 +62,14 @@ export enum AlfredEvent {
   FileAddedToJob = "alfred_event_file_added_to_job", // eslint-disable-line @typescript-eslint/no-duplicate-enum-values
   FileCategoryCreate = "alfred_event_file_category_create",
 
-  // Bulk Task Events
+  // Bulk Task Events. The API defines these four names but sends no event with
+  // any of them today, and no payload is defined for them.
+  /** A bulk task was created. The API defines this name but does not send it today. */
   BulkTaskCreate = "alfred_event_bulk_task_create",
+  /** A bulk task was updated. The API defines this name but does not send it today. */
   BulkTaskUpdate = "alfred_event_bulk_task_update",
+  /** A bulk task started. The API defines this name but does not send it today. */
   BulkTaskStart = "alfred_event_bulk_task_start",
+  /** A bulk task closed. The API defines this name but does not send it today. */
   BulkTaskClosed = "alfred_event_bulk_task_closed",
 }

@@ -8,9 +8,11 @@ import { Accounts } from "./accounts";
 import { Sessions } from "./sessions";
 import { DataPoints } from "./datapoints";
 import { Classifications } from "./classifications";
+import { Tags } from "./tags";
+import { Search } from "./search";
+import { Sources } from "./sources";
 import { Env } from "../utils/env";
 import { ClientConfiguration } from "../config";
-import { toCamelCase } from "../utils/convert-case";
 import { ConfigurationError, HTTPError } from "../errors";
 import {
   ClientOptions,
@@ -35,12 +37,15 @@ const moduleInfo = require("../../package.json");
 export * from "../errors";
 export type { ClientOptions } from "./http";
 
+// The answer of `POST /token`, with the names the API sends.
 interface TokenResponse {
-  accessToken?: string;
-  tokenType: string;
-  expiresIn: number;
+  access_token?: string;
+  token_type: string;
+  expires_in: number;
   userName: string;
 }
+
+type OAuthCredentials = NonNullable<AuthConfiguration["oauth"]>;
 
 /** What logging or serializing a client shows: never any credential. */
 export interface AlfredClientSummary {
@@ -69,6 +74,9 @@ export class AlfredClient {
   private _jobs?: Jobs;
   private _files?: Files;
   private _classifications?: Classifications;
+  private _tags?: Tags;
+  private _search?: Search;
+  private _sources?: Sources;
 
   /**
    * @param configuration - Environment configuration.
@@ -98,27 +106,14 @@ export class AlfredClient {
 
     this._http.defaults.timeout = this.transport.timeout;
 
-    // Setup response interceptor
-    this._http.interceptors.response.use(
-      (response) => {
-        if (
-          response.config.responseType === "arraybuffer" ||
-          response.config.responseType === "stream" ||
-          response.config.responseType === "blob"
-        ) {
-          return response;
-        }
-
-        response.data = toCamelCase(response.data);
-        return response;
-      },
-      (err) => this.handleResponseError(err)
+    // Answers are handed over exactly as Alfred sent them: no key is renamed.
+    this._http.interceptors.response.use(undefined, (err) =>
+      this.handleResponseError(err)
     );
 
     // Precedence: API key, then OAuth, then HMAC; the environment only when none was given
     if (auth.apiKey) this.authWithApiKey(auth.apiKey);
-    else if (auth.oauth)
-      this.authWithOAuth(auth.oauth.username, auth.oauth.password);
+    else if (auth.oauth) this.authWithOAuth(auth.oauth);
     else if (auth.hmac)
       this.authWithHmac(auth.hmac.apiKey, auth.hmac.secretKey);
     else {
@@ -167,16 +162,16 @@ export class AlfredClient {
   /**
    * Handles authentication using OAuth by obtaining an access token and
    * setting it in the HTTP headers.
-   * @param {string} username - A string that represents the username used for authentication.
-   * @param {string} password - A string that represents the user's password for authentication.
+   * @param credentials - The username, the password and, for accounts that sign in with an
+   * authenticator app, the one-time code or a function that returns it.
    */
-  private authWithOAuth(username: string, password: string) {
+  private authWithOAuth(credentials: OAuthCredentials) {
     this._http.interceptors.request.use(async (config) => {
       if (config.url === "/token") return config;
 
       // Get access token, sharing one token request between concurrent calls
       if (!this.#accessToken)
-        this.#accessToken = await this.fetchAccessToken(username, password);
+        this.#accessToken = await this.fetchAccessToken(credentials);
 
       config.headers.Authorization = `Bearer ${this.#accessToken}`;
       return config;
@@ -233,16 +228,25 @@ export class AlfredClient {
 
   /**
    * Get access token.
-   * @param {string} username - A string that represents the username used for authentication.
-   * @param {string} password - A string that represents the user's password for authentication.
+   * @param credentials - The username, the password and the optional one-time code.
    */
-  private async getToken(username: string, password: string) {
+  private async getToken({ username, password, otp }: OAuthCredentials) {
     try {
-      const payload = { grant_type: "password", username, password };
+      const payload: Record<string, string> = {
+        grant_type: "password",
+        username,
+        password,
+      };
+      // A function is asked for a fresh code each time a token is needed.
+      const code = typeof otp === "function" ? await otp() : otp;
+      if (code) payload.otp = String(code);
       const params = new URLSearchParams(payload);
 
-      const resp = await this._http.post<TokenResponse>("/token", params);
-      if (!resp.data || !resp.data.accessToken)
+      // The client's default content type is JSON; this body is a form.
+      const resp = await this._http.post<TokenResponse>("/token", params, {
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      });
+      if (!resp.data || !resp.data.access_token)
         throw new ConfigurationError(
           "Alfred did not return an access token for the username and password."
         );
@@ -266,10 +270,10 @@ export class AlfredClient {
   /**
    * Returns a new access token, reusing the token request already in flight if there is one.
    */
-  private async fetchAccessToken(username: string, password: string) {
+  private async fetchAccessToken(credentials: OAuthCredentials) {
     if (!this.#tokenRequest)
-      this.#tokenRequest = this.getToken(username, password).then(
-        (token) => token.accessToken as string
+      this.#tokenRequest = this.getToken(credentials).then(
+        (token) => token.access_token as string
       );
 
     const request = this.#tokenRequest;
@@ -367,5 +371,22 @@ export class AlfredClient {
     if (!this._classifications)
       this._classifications = new Classifications(this);
     return this._classifications;
+  }
+
+  /** Document types, which the API calls tags. */
+  get tags(): Tags {
+    if (!this._tags) this._tags = new Tags(this);
+    return this._tags;
+  }
+
+  get search(): Search {
+    if (!this._search) this._search = new Search(this);
+    return this._search;
+  }
+
+  /** Remote sources: named storage locations jobs can read files from. */
+  get sources(): Sources {
+    if (!this._sources) this._sources = new Sources(this);
+    return this._sources;
   }
 }

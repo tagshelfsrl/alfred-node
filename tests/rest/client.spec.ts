@@ -105,10 +105,10 @@ const jobReply = {
 };
 
 const uploadPayload = {
-  sessionId: "session-1",
+  session_id: "session-1",
   file: {
     buffer: Buffer.from("hello"),
-    originalName: "a.txt",
+    original_name: "a.txt",
     mimetype: "text/plain",
   },
 };
@@ -230,7 +230,7 @@ describe("rest: timeouts", () => {
       },
     }));
     const result = await client.files.download("f");
-    expect(result.originalName).toBe("a.txt");
+    expect(result.original_name).toBe("a.txt");
     expect(calls[0].timeout).toBeFalsy();
   });
 
@@ -274,7 +274,7 @@ describe("rest: typed errors", () => {
       status: 400,
       data: { message: "Session is closed.", correlation_id: "ABCDEF123456" },
     }));
-    const err = await catchError(client.jobs.create({ sessionId: "s" } as any));
+    const err = await catchError(client.jobs.create({ session_id: "s" }));
     expect(err.message).toBe("Session is closed.");
     expect(err.correlationId).toBe("ABCDEF123456");
     expect(err.data).toEqual({
@@ -994,7 +994,7 @@ describe("rest: redirects", () => {
     it("should still follow a redirect on the same host", async () => {
       const client = new AlfredClient(local(), { apiKey: API_KEY });
       const resp = await client._http.get("same");
-      expect(resp.data).toEqual({ jobId: "A" });
+      expect(resp.data).toEqual({ job_id: "A" });
       expect(hitsA).toEqual(["GET /same", "GET /target"]);
       expect(hitsB).toEqual([]);
     });
