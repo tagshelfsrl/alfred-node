@@ -994,7 +994,7 @@ describe("rest: redirects", () => {
     it("should still follow a redirect on the same host", async () => {
       const client = new AlfredClient(local(), { apiKey: API_KEY });
       const resp = await client._http.get("same");
-      expect(resp.data).toEqual({ jobId: "A" });
+      expect(resp.data).toEqual({ job_id: "A" });
       expect(hitsA).toEqual(["GET /same", "GET /target"]);
       expect(hitsB).toEqual([]);
     });

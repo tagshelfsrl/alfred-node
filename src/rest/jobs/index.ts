@@ -12,7 +12,6 @@ import {
   RestartJobOptions,
   RestartJobResult,
 } from "../../interfaces";
-import { toSnakeCase } from "../../utils/convert-case";
 
 const requireJobId = (jobId: string): string => {
   if (typeof jobId !== "string" || jobId.trim() === "") {
@@ -77,7 +76,7 @@ export class Jobs {
 
   async create(createJob: CreateJob): Promise<CreateJobResult> {
     const { metadata, ...fields } = createJob;
-    const body = toSnakeCase(fields);
+    const body: Record<string, unknown> = { ...fields };
     if (metadata !== undefined) body.metadata = metadata;
     const response = await this.client._http.post<CreateJobResult>(
       `api/job/create`,

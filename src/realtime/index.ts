@@ -1,5 +1,4 @@
 import { io, Socket } from "socket.io-client";
-import { toCamelCase } from "../utils/convert-case";
 import { castProps, DataType } from "../utils/cast";
 import { ClientConfiguration } from "../config";
 import { EventType } from "../config/constants";
@@ -476,7 +475,7 @@ export class AlfredRealTimeClient {
   private dispatch(stream: EventType, data: unknown) {
     let payload: any;
     try {
-      payload = toCamelCase(data);
+      payload = data;
       castProps(payload, DATE_FIELDS, DataType.Date);
     } catch (err) {
       this.reportError(err);
