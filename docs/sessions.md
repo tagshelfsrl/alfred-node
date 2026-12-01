@@ -13,9 +13,9 @@ Files at public URLs or in connected cloud storage do not need a session: [`file
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
@@ -61,17 +61,19 @@ Returned fields:
 | `id` | string | yes | The session id. |
 | `creation_date` | string | yes | When the session was opened (ISO 8601, UTC). |
 | `update_date` | string | yes | When the session last changed (ISO 8601, UTC). |
-| `status` | string | yes | `open`, `closed` or `expired`. See below. |
+| `status` | `SessionStatus` | yes | `open`, `closed` or `expired`. See below. |
 | `user_name` | string | yes | Who opened the session. Empty for an API key. |
 | `company_id` | string | yes | The id of the workspace the session belongs to. |
 | `job_id` | string | no | The id of the session's job. Alfred reserves the job, as a draft, when the session opens, so the id is there from the start. It is left out only for a session that has no job, such as one opened by a much older Alfred. |
 
 ```ts
+import { SessionStatus } from "@tagshelf/alfred";
+
 const session = await client.sessions.get(
   "0f767925-b464-4ffa-b621-1a0aeacac256"
 );
 
-if (session.status !== "open") {
+if (session.status !== SessionStatus.Open) {
   throw new Error(`Open a new session: this one is ${session.status}`);
 }
 console.log(session.job_id ?? "this session has no job");
@@ -92,6 +94,8 @@ console.log(session.job_id ?? "this session has no job");
 Errors: `NotFoundError` (404, with no message from Alfred) when no session with that id exists in your workspace. A session of another workspace is reported the same way.
 
 ### Status values
+
+Compare with the `SessionStatus` enum (`SessionStatus.Open` is `open`); every member is listed in [enums.md](enums.md).
 
 | `status` | Meaning | What moves a session here |
 | --- | --- | --- |
@@ -148,7 +152,7 @@ See [errors](errors.md). The ones to expect are listed under each method. Upload
 - `session_id` replaces `sessionId` in the answer of `create` and in the options of `files.uploadFile` and `jobs.create`. The method `get(sessionId)` keeps its camelCase parameter name, because it is a JavaScript parameter.
 - The answer of `get` uses Alfred's names: `creationDate` is now `creation_date`, `updateDate` is `update_date`, `userName` is `user_name`, `companyId` is `company_id` and `jobId` is `job_id`.
 - `jobId` is `job_id`, and its type changed from `string | null` to an optional `string`. Alfred never sends `null` for it: a session normally has its job's id from the moment it opens, and a session without a job has no `job_id` key at all. Test with `session.job_id === undefined`, or use `??`.
-- `status` is typed as `"open" | "closed" | "expired"` instead of a plain string.
+- `status` is typed with the `SessionStatus` enum (`open`, `closed`, `expired`) instead of a plain string. The field also accepts any other text, and plain text such as `"open"` still compiles.
 
 ## See also
 

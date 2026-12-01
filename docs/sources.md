@@ -7,9 +7,9 @@ The sources domain of the SDK lists the sources of your workspace, creates one a
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 
@@ -51,7 +51,7 @@ console.log(list.map((s) => s.source_name));
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `source_name` | string | yes | Name for the source. Not blank, at most 50 characters, and not used by another source of the workspace (compared without regard to case). |
-| `type` | string | yes | `aws`, `digital_ocean` or `azure`. |
+| `type` | `RemoteSourceType` | yes | `aws`, `digital_ocean` or `azure`. |
 | `account_name` | string | `azure` only | Name of the Azure storage account. |
 | `access_key` | string | all types | Access key. For `azure` it is the storage account key. |
 | `secret_key` | string | `aws`, `digital_ocean` | Secret key. Not used for `azure`. |
@@ -67,7 +67,7 @@ What each type needs:
 
 A field marked "not used" can be left out. The SDK sends only the six fields above.
 
-Alfred also reads `type` in other spellings (`AWS`, `digital-ocean`, `DigitalOcean`), but the SDK types only the three values in the table. Use those. The types `gcs` and `s3_compatible` are not accepted by this endpoint; use the Alfred console for them.
+Alfred also reads `type` in other spellings (`AWS`, `digital-ocean`, `DigitalOcean`), but the SDK types only the three values in the table. Use those: they are the members of the `RemoteSourceType` enum (`RemoteSourceType.Aws` is `aws`), listed in [enums.md](enums.md). The types `gcs` and `s3_compatible` are not accepted by this endpoint; use the Alfred console for them.
 
 The method returns the answer of HTTP 202:
 
@@ -76,9 +76,11 @@ The method returns the answer of HTTP 202:
 | `id` | string | yes | Id of the new source. |
 
 ```ts
+import { RemoteSourceType } from "@tagshelf/alfred";
+
 const created = await sources.create({
   source_name: "invoices-bucket",
-  type: "aws",
+  type: RemoteSourceType.Aws,
   access_key: process.env.INVOICES_ACCESS_KEY!,
   secret_key: process.env.INVOICES_SECRET_KEY!,
   region: "us-east-1",
@@ -89,9 +91,11 @@ console.log(created.id);
 An Azure source:
 
 ```ts
+import { RemoteSourceType } from "@tagshelf/alfred";
+
 await sources.create({
   source_name: "scans-azure",
-  type: "azure",
+  type: RemoteSourceType.Azure,
   account_name: "mystorageaccount",
   access_key: process.env.AZURE_STORAGE_KEY!,
 });

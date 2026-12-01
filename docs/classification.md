@@ -7,9 +7,9 @@ Use it when you want a quick answer and have no document types set up. To classi
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
@@ -44,7 +44,7 @@ You need 2 to 50 criteria. Other keys on a criterion are ignored.
 | `completed` | The decision is in `result`, and `completed_at` is set. |
 | `failed` | The request failed or was stopped. `error` says why, and `completed_at` is set. |
 
-`Classification`, the type `get` returns, is one of `QueuedClassification`, `CompletedClassification` and `FailedClassification`. Test `status` and TypeScript narrows the type for you.
+`Classification`, the type `get` returns, is one of `QueuedClassification`, `CompletedClassification` and `FailedClassification`. Test `status` and TypeScript narrows the type for you. Compare with the `ClassificationStatus` enum (`ClassificationStatus.Completed` is `completed`); every member is listed in [enums.md](enums.md).
 
 ## create
 
@@ -69,7 +69,7 @@ Returns the queued request:
 |---|---|---|---|
 | `id` | string | yes | Id of the request, also the id of its job. Use it with `get`. |
 | `file_id` | string | yes | Id of the job's one file. |
-| `status` | string | yes | `queued`. |
+| `status` | `ClassificationStatus` | yes | `queued`. |
 | `created_at` | string | yes | When the request was created (ISO 8601 UTC). |
 | `correlation_id` | string | yes | The value you sent, or an empty string. |
 | `text_truncated` | boolean | yes | `true` when the text is longer than the 32,000 characters that are classified. |
@@ -166,7 +166,7 @@ Fields of every answer:
 |---|---|---|---|
 | `id` | string | yes | Id of the request, also the id of its job. |
 | `file_id` | string | yes | Id of the job's one file. |
-| `status` | string | yes | `queued`, `completed` or `failed`. |
+| `status` | `ClassificationStatus` | yes | `queued`, `completed` or `failed`. |
 | `created_at` | string | yes | When the request was created (ISO 8601 UTC). |
 | `completed_at` | string | when `completed` or `failed` | When it finished or stopped (ISO 8601 UTC). |
 | `correlation_id` | string | yes | Your reference, or an empty string. |
@@ -202,20 +202,20 @@ The classifier can report other reasons, so do not treat any other value as an e
 
 | Field | Type | Meaning |
 |---|---|---|
-| `code` | string | `classification_failed` (the classifier failed, its answer could not be applied or the request never reached it), `canceled` (the job was cancelled or expired first) or `failed` (any other failure). |
+| `code` | `ClassificationFailureCode` | `classification_failed` (the classifier failed, its answer could not be applied or the request never reached it), `canceled` (the job was cancelled or expired first) or `failed` (any other failure). |
 | `message` | string | What went wrong, in words. |
 
 `input` (file requests):
 
 | Field | Type | Always present | Meaning |
 |---|---|---|---|
-| `kind` | string | yes | `file`. |
+| `kind` | `ClassificationInputKind` | yes | `file`. |
 | `bytes` | number | yes | Size of the file in bytes. |
 | `pages` | number | yes | Pages or image frames in the file. |
 | `classified_pages` | number | yes | Pages classified, at most 10. |
 | `pages_truncated` | boolean | yes | `true` when pages beyond the limit were dropped. |
 | `text_truncated` | boolean | yes | `true` when the text was cut to 32,000 characters. |
-| `mode` | string | yes | `native_text` when the file's own text was used, `ocr_text` when OCR was needed. |
+| `mode` | `ClassificationInputMode` | yes | `native_text` when the file's own text was used, `ocr_text` when OCR was needed. |
 | `ocr_pages` | number | no | Pages read with OCR. |
 | `native_pages` | number | no | Pages read from the file's own text. |
 | `ocr_provider` | string | no | `google`, `aws` or `doctr`, when OCR ran. |
@@ -269,12 +269,14 @@ Changed in version 2:
 - `result.reason` is a string, not a closed list of three values.
 - `input` has a `kind` field.
 - `Classification` is a union of three types, by `status`.
+- `status`, `error.code`, `input.kind` and `input.mode` are enums (`ClassificationStatus`, `ClassificationFailureCode`, `ClassificationInputKind`, `ClassificationInputMode`). The fields also accept any other text, and plain text still compiles.
 
 ## Polling
 
 Alfred recommends polling every 1 to 2 seconds. The classifier call alone can take several seconds, so allow a minute or more. This example stops on `completed` or `failed` and gives up after a timeout.
 
 ```ts
+import { ClassificationStatus } from "@tagshelf/alfred";
 import type { Classification } from "@tagshelf/alfred";
 
 async function waitForClassification(
@@ -285,7 +287,10 @@ async function waitForClassification(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const answer = await client.classifications.get(id);
-    if (answer.status === "completed" || answer.status === "failed")
+    if (
+      answer.status === ClassificationStatus.Completed ||
+      answer.status === ClassificationStatus.Failed
+    )
       return answer;
     if (Date.now() >= deadline)
       throw new Error(`Classification ${id} is still queued.`);
@@ -302,9 +307,9 @@ const queued = await client.classifications.create({
 });
 const answer = await waitForClassification(queued.id);
 
-if (answer.status === "failed") {
+if (answer.status === ClassificationStatus.Failed) {
   console.log("failed:", answer.error.code, answer.error.message);
-} else if (answer.status === "completed") {
+} else if (answer.status === ClassificationStatus.Completed) {
   const result = answer.result;
   if (result.class === "") console.log("no class:", result.reason);
   else if (result.below_threshold)

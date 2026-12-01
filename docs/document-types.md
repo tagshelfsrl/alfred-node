@@ -13,9 +13,9 @@ The `client.tags` methods find those ids, and create and update types.
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 
@@ -94,7 +94,7 @@ Reads one document type with its data points.
 | Parameter | Type | Meaning |
 |---|---|---|
 | `tagId` | string | Id of the document type. Required. |
-| `options.expand` | `"datapoints"`, `"visual_extraction"`, or an array of them | Extra detail. Alfred ignores case. The library sends an array as a comma separated list. |
+| `options.expand` | `TagExpansion` (`"datapoints"` or `"visual_extraction"`), or an array of them | Extra detail. Alfred ignores case. The library sends an array as a comma separated list. |
 
 Without `expand`, each data point has `id`, `name` and `field_key`, and hidden data points are left out. With `expand: "datapoints"`, every data point has all fields below and hidden ones are included. A hidden data point is one that reviewers do not see. Alfred still extracts it and it still has values. With `expand: "visual_extraction"`, the answer also has `visual_extraction`.
 
@@ -116,16 +116,21 @@ Each data point (`TagDataPoint`):
 | `name` | string | always | Name. |
 | `field_key` | string | always | Key of the data point in extracted data. |
 | `display_text` | string | with `datapoints` | Label shown to reviewers. Empty when there is none. |
-| `data_type` | string | with `datapoints` | `decimal`, `string`, `date_time`, `boolean` or `integer`. |
-| `field_type` | string | with `datapoints` | `simple_value`, `multiple_values`, `line_items`, `captured_feature` or `structured_object`. |
-| `value_source` | string | with `datapoints` | `none`, `system`, `data`, `user` or `visual`. |
+| `data_type` | `TagDataPointDataType` | with `datapoints` | `decimal`, `string`, `date_time`, `boolean` or `integer`. |
+| `field_type` | `TagDataPointFieldType` | with `datapoints` | `simple_value`, `multiple_values`, `line_items`, `captured_feature` or `structured_object`. |
+| `value_source` | `TagDataPointValueSource` | with `datapoints` | `none`, `system`, `data`, `user` or `visual`. |
 | `required` | boolean | with `datapoints` | Whether a value is required. |
 | `hidden` | boolean | with `datapoints` | Whether reviewers do not see it. |
 | `read_only` | boolean | with `datapoints` | Whether reviewers cannot edit it. |
 
+Compare with the enums (`TagDataPointFieldType.SimpleValue` is `simple_value`, `TagDataPointDataType.DateTime` is `date_time`, `TagDataPointValueSource.User` is `user`); every member is listed in [enums.md](enums.md).
+
 ```ts
-const tag = await client.tags.get(tagId, { expand: ["datapoints"] });
+import { TagDataPointFieldType, TagExpansion } from "@tagshelf/alfred";
+
+const tag = await client.tags.get(tagId, { expand: [TagExpansion.DataPoints] });
 for (const dp of tag.datapoints) console.log(dp.field_key, dp.data_type, dp.required);
+const lineItems = tag.datapoints.filter((dp) => dp.field_type === TagDataPointFieldType.LineItems);
 ```
 
 ### create

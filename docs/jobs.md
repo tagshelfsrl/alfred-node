@@ -5,9 +5,9 @@ A job is one submission to Alfred: the files of a session (see [sessions](sessio
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 
@@ -18,14 +18,14 @@ The examples below use `client` and `jobs` from this snippet. See [authenticatio
 
 Every field and option on this page uses the name the Alfred API uses, which is snake_case (`file_sources_count`, `page_size`). The SDK returns answers exactly as Alfred sends them. Method names, the `jobId` parameter and error properties stay camelCase.
 
-The types are exported from the package: `JobSummary`, `JobFull`, `JobFile`, `JobPage`, `JobView`, `JobStage`, `JobFileStatus`, `CreateJob`, `CreateJobResult`, `GetJobOptions`, `ListJobsOptions`, `RestartJobOptions`, `RestartJobResult`, `CancelJobResult`, `CheckJobSourcesResult`, `BulkFileOperation` and `BulkFileOperationResult`.
+The types are exported from the package: `JobSummary`, `JobFull`, `JobFile`, `JobPage`, `JobView`, `JobStage`, `JobPriority`, `JobFullPriority`, `JobExcludableField`, `SortDirection`, `BulkFileOperationName`, `FileStatus`, `FileGroupRole`, `CreateJob`, `CreateJobResult`, `GetJobOptions`, `ListJobsOptions`, `RestartJobOptions`, `RestartJobResult`, `CancelJobResult`, `CheckJobSourcesResult`, `BulkFileOperation` and `BulkFileOperationResult`.
 
 ## Summary and full view
 
 A job comes in two sizes.
 
 - The summary is the default. It holds the stage, the file counts and a few flags. It costs the same for a job of one file as for a job of ten thousand files.
-- The full view is the complete record: files, metadata, file URLs and error messages. Ask for it with `view: "full"`.
+- The full view is the complete record: files, metadata, file URLs and error messages. Ask for it with `view: JobView.Full`.
 
 Who may ask for the full view: an API key, a user with the Account Admin role, or a platform Admin. Anyone else gets HTTP 403 (`PermissionError`). Alfred never answers with a summary instead.
 
@@ -39,9 +39,9 @@ Type: `JobSummary`.
 |---|---|---|---|
 | `id` | string | yes | Job id. |
 | `correlation_id` | string | yes | Your reference for the job; `""` when there is none. See [Correlation ids](#correlation-ids). |
-| `stage` | string | yes | Where the job is. See [Job stages](#job-stages). |
+| `stage` | `JobStage` | yes | Where the job is. See [Job stages](#job-stages). |
 | `channel` | string | yes | Channel the job came through, for example `api`. |
-| `priority` | string | yes | `low`, `normal`, `high` or `urgent`, in lowercase. |
+| `priority` | `JobPriority` | yes | `low`, `normal`, `high` or `urgent`, in lowercase. |
 | `user_name` | string | yes | User or application that created the job. |
 | `file_sources_count` | number | yes | Number of file sources (uploaded files or remote URLs). |
 | `file_count` | number | yes | Number of files the job holds now. |
@@ -70,7 +70,7 @@ Type: `JobFull`.
 | `merge`, `decompose`, `propagate_metadata`, `has_failed_files` | | yes | As in the summary. |
 | `creation_date`, `update_date` | string | yes | As in the summary. |
 | `start_date` | string | no | As in the summary. |
-| `priority` | string | yes | `Low`, `Normal`, `High` or `Urgent`, capitalised. |
+| `priority` | `JobFullPriority` | yes | `Low`, `Normal`, `High` or `Urgent`, capitalised. |
 | `cancellation_reason` | string | yes | Why the job was canceled; `""` when it was not. |
 | `last_canceled_by` | string | yes | Who canceled it last; `""` when nobody did. |
 | `last_cancellation_date` | string | no | When it was canceled last. |
@@ -102,31 +102,33 @@ Each entry of `files` is a `JobFile`:
 | `tag_name` | string | yes | Name of the document type; `""` before classification. |
 | `is_parent` | boolean | yes | The file was split into pages or children. |
 | `is_children` | boolean | yes | The file is a page or child of a parent. |
-| `group_role` | string | yes | `standalone`, `virtual` (a grouped document) or `member` (a page of one). |
+| `group_role` | `FileGroupRole` | yes | `standalone`, `virtual` (a grouped document) or `member` (a page of one). |
 | `group_id` | string | no | Group the file belongs to. |
 | `parent_id` | string | no | Parent of a child file. |
 | `is_processing_unit` | boolean | yes | The file is classified and extracted in its own right: not a split parent and not a member of a group. |
 | `is_result_ready` | boolean | yes | An automated result exists; review may still be pending. |
-| `status` | string | yes | Where the file is. One of `uploaded`, `metadata`, `pre_processing`, `pre_processed`, `decomposing`, `decomposed`, `transforming`, `transformed`, `classifying`, `classified`, `indexing`, `indexed`, `extracting`, `extracted`, `confirmation_required`, `confirmation_submitted`, `confirmed`, `finished`, `re_tagged`, `tag_removed`, `failed_classification`, `deleted`, `duplicate`, `waiting_to_be_sent_to_third_party`, `sent_to_third_party`, `re_queued`, `failed_extraction`, `failed_to_send_to_third_party`, `failed_file_operation`, `failed_transformation`, `failed_job`, `canceled_job`, `requeued_for_extraction`, `pending_job_validation`, `preparing`, `prepared`, `password_required`. |
+| `status` | `FileStatus` | yes | Where the file is. One of `uploaded`, `metadata`, `pre_processing`, `pre_processed`, `decomposing`, `decomposed`, `transforming`, `transformed`, `classifying`, `classified`, `indexing`, `indexed`, `extracting`, `extracted`, `confirmation_required`, `confirmation_submitted`, `confirmed`, `finished`, `re_tagged`, `tag_removed`, `failed_classification`, `deleted`, `duplicate`, `waiting_to_be_sent_to_third_party`, `sent_to_third_party`, `re_queued`, `failed_extraction`, `failed_to_send_to_third_party`, `failed_file_operation`, `failed_transformation`, `failed_job`, `canceled_job`, `requeued_for_extraction`, `pending_job_validation`, `preparing`, `prepared`, `password_required`. |
 | `is_reextracting` | boolean | yes | The file is queued to be extracted again. |
 
 ### Differences between the two views
 
-- `priority` is lowercase in the summary (`"high"`) and capitalised in the full view (`"High"`). The SDK passes each as sent. Compare case-insensitively if you read both.
+- `priority` is lowercase in the summary (`JobPriority.High` is `high`) and capitalised in the full view (`JobFullPriority.High` is `High`). The SDK passes each as sent. Compare each with its own enum, or case-insensitively if you read both.
 - The full view has no `failed_files_count`, `has_confirmation_required_files` or `confirmation_required_files_count`. Use `has_failed_files` and the `status` of each file.
 - `metadata` exists only in the full view. It is a JSON text string, as Alfred sends it. The SDK does not parse it: call `JSON.parse` when you need an object, and guard for `""`.
 - Alfred sends a text field with no value as `""`, and leaves out any other field with no value. Test text fields such as `correlation_id` and `last_canceled_by` for emptiness, not for a missing key.
-- In a page with `view: "full"`, items are full views without `files`, `file_urls` and `error_messages`, and without `last_cancellation_date`, `remote_sources_available` and `unavailable_source_urls`. `last_canceled_by` is `""`. `metadata` is included. Read the single job for the rest.
+- In a page with `view: JobView.Full`, items are full views without `files`, `file_urls` and `error_messages`, and without `last_cancellation_date`, `remote_sources_available` and `unavailable_source_urls`. `last_canceled_by` is `""`. `metadata` is included. Read the single job for the rest.
 
-Changed in version 2: every field name above was camelCase in version 1 (`fileSourcesCount`, `companyId`). `correlation_id`, `tag_name`, `last_canceled_by` and `metadata` were typed as optional and are always present (`""` when empty). `group_role`, `is_processing_unit` and `is_result_ready` were typed as optional and are always present. A job's `metadata` text was never parsed and still is not.
+Changed in version 2: the lists of values (`JobStage`, `JobPriority`, `JobFullPriority`, `FileStatus`, `FileGroupRole`) are enums; plain text still compiles. Every field name above was camelCase in version 1 (`fileSourcesCount`, `companyId`). `correlation_id`, `tag_name`, `last_canceled_by` and `metadata` were typed as optional and are always present (`""` when empty). `group_role`, `is_processing_unit` and `is_result_ready` were typed as optional and are always present. A job's `metadata` text was never parsed and still is not.
 
 ## Job stages
+
+Compare with the `JobStage` enum (`JobStage.Completed` is `completed`); every member is listed in [enums.md](enums.md).
 
 `stage` is one of: `queued`, `started`, `downloading`, `downloaded`, `uploading`, `uploaded`, `in_progress`, `completed`, `failed`, `invalid`, `canceled`, `syncing`, `synced`, `in_revision`, `waiting_to_be_sent_to_third_party`, `sent_to_third_party`, `pre_completion`, `draft`, `expired`, `canceling`, `restarting`.
 
 `completed`, `failed`, `invalid`, `canceled` and `expired` end a job unless someone restarts it. `canceling` and `restarting` are on the way to another stage.
 
-`JobStage`, `JobPriority`, `JobFileStatus` and `JobFileGroupRole` list the values Alfred sends today, and their types also accept any other text. Alfred can add a value in a later release, so handle a value you do not recognise (a `default` branch in a `switch`) instead of assuming the list is complete.
+`JobStage`, `JobPriority`, `JobFullPriority`, `FileStatus` and `FileGroupRole` are enums that list the values Alfred sends today, and the fields also accept any other text. Alfred can add a value in a later release, so handle a value you do not recognise (a `default` branch in a `switch`) instead of assuming the list is complete.
 
 ## Methods
 
@@ -148,7 +150,7 @@ Turns the files of an open session into a job.
 | `page_rotation` | number | no | Rotation of split pages. Alfred reads it only with `decompose`. |
 | `correlation_id` | string | no | Your reference. See [Correlation ids](#correlation-ids). |
 | `password` | string | no | Password for protected PDF, zip or Office files. See below. |
-| `priority` | string | no | `low`, `normal`, `high` or `urgent`. A workspace setting, when configured, overrides it. Alfred ignores a value it does not know. |
+| `priority` | `JobPriority` | no | `low`, `normal`, `high` or `urgent`. A workspace setting, when configured, overrides it. Alfred ignores a value it does not know. |
 
 The keys of `metadata` reach Alfred unchanged. The SDK renames only the option names listed above, never anything inside `metadata`.
 
@@ -190,31 +192,33 @@ Reads one job.
 | Parameter | Type | Meaning |
 |---|---|---|
 | `jobId` | string | The job. A blank value, `.` or `..` throws before any request. |
-| `options.view` | `"summary"` or `"full"` | Nothing is sent when you leave it out, and Alfred answers with the summary. |
-| `options.exclude` | array or comma-separated string | Collections to leave out of the full view: `files`, `metadata`, `file_urls`, `error_messages`. Alfred ignores names it does not know. Dropping `files` also saves Alfred from reading them. It has no effect on a summary. |
+| `options.view` | `JobView` (`"summary"` or `"full"`) | Nothing is sent when you leave it out, and Alfred answers with the summary. |
+| `options.exclude` | array of `JobExcludableField` or comma-separated string | Collections to leave out of the full view: `files`, `metadata`, `file_urls`, `error_messages`. Alfred ignores names it does not know. Dropping `files` also saves Alfred from reading them. It has no effect on a summary. |
 
-The return type follows the call: a summary request (no `view`, or `view: "summary"`) is typed `JobSummary`, `view: "full"` is typed `JobFull`, and a `GetJobOptions` value whose view is only known at run time is typed `JobSummary | JobFull`. The field tables are above.
+The return type follows the call: a summary request (no `view`, or `view: JobView.Summary`) is typed `JobSummary`, `view: JobView.Full` is typed `JobFull`, and a `GetJobOptions` value whose view is only known at run time is typed `JobSummary | JobFull`. The field tables are above.
 
 ```ts
+import { JobExcludableField, JobView } from "@tagshelf/alfred";
+
 const summary = await jobs.get("6f1c2d3e-0000-4000-8000-000000000001");
 console.log(summary.stage, summary.finished_files, "/", summary.file_count);
 
 const job = await jobs.get("6f1c2d3e-0000-4000-8000-000000000001", {
-  view: "full",
-  exclude: ["file_urls", "error_messages"],
+  view: JobView.Full,
+  exclude: [JobExcludableField.FileUrls, JobExcludableField.ErrorMessages],
 });
 for (const file of job.files ?? []) console.log(file.file_name, file.status);
 const metadata = job.metadata ? JSON.parse(job.metadata) : {};
 ```
 
-The SDK checks the shape of the answer and throws an `Error`, without returning wrong data, when the server answers with the other view or with a record from before the views existed. Alfred versions before 1.130.0 send the full record whatever you ask; asking for the summary then throws with the message `This server did not return a job summary. Use jobs.get(id, { view: "full" }).`
+The SDK checks the shape of the answer and throws an `Error`, without returning wrong data, when the server answers with the other view or with a record from before the views existed. Alfred versions before 1.130.0 send the full record whatever you ask; asking for the summary then throws with the message `This server did not return a job summary. Use jobs.get(id, { view: JobView.Full }).`
 
 Errors:
 
 | Error | Status | Cause |
 |---|---|---|
 | `BadRequestError` | 400 | `view` is not `summary` or `full`. |
-| `PermissionError` | 403 | `view: "full"` without the Account Admin role (an API key has it). |
+| `PermissionError` | 403 | `view: JobView.Full` without the Account Admin role (an API key has it). |
 | `NotFoundError` | 404 | The job does not exist or belongs to another workspace. |
 
 Changed in version 2:
@@ -232,12 +236,12 @@ Reads one page of your jobs.
 |---|---|---|
 | `page` | number | Page number, from 1. |
 | `page_size` | number | Jobs per page, 10 to 100. Alfred uses 10 when you send none. |
-| `sort_direction` | `"ASC"` or `"DESC"` | Order by update date. `DESC` (newest first) when you send none. |
+| `sort_direction` | `SortDirection` (`"ASC"` or `"DESC"`) | Order by update date. `DESC` (newest first) when you send none. |
 | `start_date` | string or `Date` | First day to include. |
 | `end_date` | string or `Date` | Last day to include. Needs `start_date`. |
 | `correlation_id` | string | Only jobs with exactly this id (case-sensitive). |
 | `channel` | string | Only jobs of this channel. Combines with `correlation_id`. |
-| `view` | `"summary"` or `"full"` | Summary items by default. |
+| `view` | `JobView` (`"summary"` or `"full"`) | Summary items by default. |
 
 An option you leave out is not sent. A `Date` is sent as its UTC calendar date (`YYYY-MM-DD`). A string is sent as given. A page or page size you give is sent under both of its names, `page` and `currentPage`, `page_size` and `pageSize`: Alfred 1.130.0 and later read `page` and `page_size`, and older versions read only `currentPage` and `pageSize`. On a new server the new names win.
 
@@ -245,7 +249,7 @@ Returns a `JobPage`:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `items` | array | `JobSummary` items, or `JobFull` items (without the collections listed above) with `view: "full"`. Empty when there are none. |
+| `items` | array | `JobSummary` items, or `JobFull` items (without the collections listed above) with `view: JobView.Full`. Empty when there are none. |
 | `page` | number | The page returned. |
 | `page_size` | number | Jobs per page. |
 | `total` | number | Jobs that match the filters, across all pages. |
@@ -268,9 +272,9 @@ Alfred's rules for the filters. It answers 400 (`BadRequestError`) with the text
 | No dates in the future | `Start date cannot be in the future.` and `End date cannot be in the future.` |
 | Start is not after end | `Start date cannot be after end date.` |
 
-A `correlation_id` longer than 512 characters is also refused with 400, and so is an unknown `view`. `view: "full"` without the Account Admin role is 403 (`PermissionError`). Dates cover whole UTC days; with only `start_date` the range runs to the end of today.
+A `correlation_id` longer than 512 characters is also refused with 400, and so is an unknown `view`. `view: JobView.Full` without the Account Admin role is 403 (`PermissionError`). Dates cover whole UTC days; with only `start_date` the range runs to the end of today.
 
-An Alfred older than 1.130.0 answers with `{ result, total, is_empty }`. The SDK converts that shape into the page above for summaries. It throws for `view: "full"` on such a server, because that server cannot list full views.
+An Alfred older than 1.130.0 answers with `{ result, total, is_empty }`. The SDK converts that shape into the page above for summaries. It throws for `view: JobView.Full` on such a server, because that server cannot list full views.
 
 Changed in version 2:
 
@@ -371,7 +375,7 @@ Runs extraction again (`reextract`) or the whole pipeline again (`reprocess`) on
 
 | Field of `operation` | Type | Required | Meaning |
 |---|---|---|---|
-| `op` | `"reextract"` or `"reprocess"` | yes | The operation. Alfred ignores case and surrounding spaces. |
+| `op` | `BulkFileOperationName` (`"reextract"` or `"reprocess"`) | yes | The operation. Alfred ignores case and surrounding spaces. |
 | `file_ids` | string[] | no | Files of the job to act on. An empty or missing list does nothing and answers `{ results: [] }`. A file that is not in the job is skipped. |
 | `request_review` | boolean | no | Hold every affected file for human review, whatever its document type's validation settings say. Defaults to `false`. |
 
@@ -396,19 +400,21 @@ Each entry of `results`:
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | string | File id. |
-| `outcome` | string | `done` (queued), `skipped` (not eligible for the operation, or not in this job) or `failed` (the operation raised an error). |
+| `outcome` | `BulkFileOutcome` | `done` (queued), `skipped` (not eligible for the operation, or not in this job) or `failed` (the operation raised an error). |
 | `reason` | string | Why a file was skipped or failed; `""` when it is `done`. |
 
 ```ts
+import { BulkFileOperationName, BulkFileOutcome } from "@tagshelf/alfred";
+
 const result = await jobs.bulkFileOperation("6f1c2d3e-0000-4000-8000-000000000001", {
-  op: "reextract",
+  op: BulkFileOperationName.Reextract,
   file_ids: ["a1b2c3d4-0000-4000-8000-000000000001"],
 });
 if ("operation_id" in result) {
   console.log("Running in the background:", result.operation_id, result.accepted);
 }
 for (const file of result.results) {
-  if (file.outcome !== "done") console.log(file.id, file.outcome, file.reason);
+  if (file.outcome !== BulkFileOutcome.Done) console.log(file.id, file.outcome, file.reason);
 }
 ```
 
@@ -450,10 +456,18 @@ for (const job of page.items) console.log(job.id, job.stage);
 
 ## Waiting for a job to finish
 
-Poll with the summary. It is cheap and has the stage. Stop on `completed`, `failed`, `invalid`, `canceled` or `expired`.
+Poll with the summary. It is cheap and has the stage. Stop on `completed`, `failed`, `invalid`, `canceled` or `expired`, which are `JobStage.Completed`, `JobStage.Failed`, `JobStage.Invalid`, `JobStage.Canceled` and `JobStage.Expired`.
 
 ```ts
-const finished = new Set(["completed", "failed", "invalid", "canceled", "expired"]);
+import { JobStage } from "@tagshelf/alfred";
+
+const finished = new Set<string>([
+  JobStage.Completed,
+  JobStage.Failed,
+  JobStage.Invalid,
+  JobStage.Canceled,
+  JobStage.Expired,
+]);
 
 async function waitForJob(jobId: string, intervalMs = 5000, timeoutMs = 600000) {
   const deadline = Date.now() + timeoutMs;

@@ -5,9 +5,9 @@ Every request to Alfred must be authenticated. The client supports three ways to
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
@@ -45,9 +45,9 @@ The `ALFRED_API_KEY` environment variable comes into play only when none of the 
 Create the key for an application in the Alfred console. Its secret is shown once, when the key is created or rotated. Alfred keeps only a hash of it, so a lost secret cannot be shown again: rotate the key to get a new one.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 
@@ -63,10 +63,10 @@ The client sets the key on each request. It does not keep it in the HTTP default
 When the second argument has no `apiKey`, no `oauth` and no `hmac`, the client reads `ALFRED_API_KEY` and uses its value as the API key.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
 // ALFRED_API_KEY is set in the environment.
-const client = new AlfredClient(Configuration.v1("production"), {});
+const client = new AlfredClient(Configuration.v1(Environment.Production), {});
 ```
 
 Exactly when it is used:
@@ -81,9 +81,9 @@ Exactly when it is used:
 The client exchanges the username and password for a bearer token and sends the token on each request.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   oauth: {
     username: "user@example.com",
     password: process.env.ALFRED_PASSWORD as string,
@@ -98,12 +98,12 @@ const me = await client.accounts.whoAmI();
 An account that uses an authenticator app (Google Authenticator, 1Password and similar) must send the current 6-digit code with its password. Put it in the `otp` option, as text or as a function.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
 // Your own code: read the current code from where you keep it.
 declare function currentAuthenticatorCode(): Promise<string>;
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   oauth: {
     username: "user@example.com",
     password: process.env.ALFRED_PASSWORD as string,
@@ -134,9 +134,9 @@ Details:
 Each request is signed with its own signature.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   hmac: {
     apiKey: process.env.ALFRED_HMAC_KEY as string,
     secretKey: process.env.ALFRED_HMAC_SECRET as string,
@@ -163,10 +163,10 @@ const me = await client.accounts.whoAmI();
 `AlfredRealTimeClient` takes the API key as its second constructor argument and nothing else. It does not accept OAuth or HMAC credentials and it does not read `ALFRED_API_KEY`. Pass the key yourself:
 
 ```ts
-import { AlfredRealTimeClient, Configuration } from "@tagshelf/alfred";
+import { AlfredRealTimeClient, Configuration, Environment } from "@tagshelf/alfred";
 
 const realtime = new AlfredRealTimeClient(
-  Configuration.v1("production"),
+  Configuration.v1(Environment.Production),
   process.env.ALFRED_API_KEY as string
 );
 ```
@@ -186,9 +186,9 @@ The key travels in the query string of the connection request, so keep the real-
 The client does not send refused credentials again. When the token request is refused, it sends that request once, throws, and never sends the call that needed the token. A later call on the same client starts again with a new token request, so stop on a `ConfigurationError` instead of retrying in a loop: wrong passwords and wrong codes count toward a lockout of 15 minutes after five failures.
 
 ```ts
-import { AlfredClient, Configuration, ConfigurationError } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, ConfigurationError, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   oauth: {
     username: "user@example.com",
     password: process.env.ALFRED_PASSWORD as string,

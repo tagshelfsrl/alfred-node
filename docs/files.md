@@ -18,9 +18,9 @@ Use `upload` when Alfred can reach the files. Use `uploadFile` when it cannot, o
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
@@ -94,10 +94,14 @@ Returns a `GetAllFilesResult`:
 An API key lists every file of its workspace. A signed-in person sees only the files whose document type the person may see. A caller that has no workspace gets an empty page, not an error.
 
 ```ts
+import { FileStatus } from "@tagshelf/alfred";
+
 let page = 1;
 for (;;) {
   const { result, total } = await client.files.getAll({ page, page_size: 100 });
-  for (const file of result) console.log(file.id, file.status);
+  for (const file of result) {
+    if (file.status === FileStatus.ConfirmationRequired) console.log(file.id, "is waiting for review");
+  }
   if (page * 100 >= total) break;
   page += 1;
 }
@@ -165,7 +169,7 @@ A request must name exactly one kind of source: `url`, or `urls`, or `source` wi
 | `channel` | `string` | How the files came to Alfred, for example `api`. |
 | `correlation_id` | `string` | Your own identifier for the job, at most 512 characters. |
 | `password` | `string` | Password for protected files. See [Password-protected files](#password-protected-files). |
-| `priority` | `"low" \| "normal" \| "high" \| "urgent"` | Processing priority of the job. |
+| `priority` | `JobPriority` (`"low"`, `"normal"`, `"high"` or `"urgent"`) | Processing priority of the job. |
 
 `upload` does not accept `session_id`: Alfred refuses a remote upload that names a session. Names the SDK does not know are sent as you wrote them. Alfred ignores a name it does not read.
 
@@ -295,15 +299,20 @@ Returns an array of `FileEventLog`:
 | `id` | string | yes | Id of the event record. |
 | `creation_date`, `update_date` | string | yes | ISO 8601, UTC. |
 | `file_id` | string | yes | Id of the file. |
-| `event_name` | string | yes | Name of the event. `""` when unknown. |
+| `event_name` | `AlfredEvent` | yes | Name of the event. `""` when unknown. |
 | `event_envelope` | string | yes | The event's content as JSON text. `""` when there is none. Parse it with `JSON.parse`. |
 | `sent_to_event_broker` | boolean | yes | Whether the event was sent to Alfred's event broker. |
 | `sent_to_web_hook` | boolean | yes | Whether the event was sent to the workspace's webhook. |
 
 ```ts
+import { AlfredEvent } from "@tagshelf/alfred";
+
 const events = await client.files.getEvents("559167cb-4c76-4e28-bf15-34cbf614119c");
 
 for (const event of events) console.log(event.creation_date, event.event_name);
+
+const done = events.some((event) => event.event_name === AlfredEvent.FileDone);
+console.log(done ? "the file is done" : "the file is not done yet");
 ```
 
 Alfred may answer a repeated request within a few seconds from a cache.
@@ -462,6 +471,8 @@ Errors:
 
 `status` is one of these values. A file normally moves down the list. Failures and some actions send it elsewhere.
 
+Compare with the `FileStatus` enum (`FileStatus.Finished` is `finished`); every member is listed in [enums.md](enums.md).
+
 | Status | Meaning |
 | --- | --- |
 | `uploaded` | The file is stored and has not been processed. |
@@ -514,9 +525,9 @@ The fields of `FileDetails`, as `get` returns them and as each item of `getAll` 
 | `content_type` | string | yes | MIME type. |
 | `channel` | string | yes | How the file reached Alfred, for example `api`. |
 | `description` | string | yes | A short description. `""` when none. |
-| `status` | string | yes | See [File status](#file-status). |
-| `input_type` | string | yes | `single_unit` (processed as it is), `primary` (an original that Alfred split), `derived` (one of the parts) or `virtual` (a document composed from several pages). |
-| `extraction_type` | string | yes | `none`, `text`, `multimodal` (text and images) or `reused` (copied from another file without running extraction). |
+| `status` | `FileStatus` | yes | See [File status](#file-status). |
+| `input_type` | `FileInputType` | yes | `single_unit` (processed as it is), `primary` (an original that Alfred split), `derived` (one of the parts) or `virtual` (a document composed from several pages). |
+| `extraction_type` | `FileExtractionType` | yes | `none`, `text`, `multimodal` (text and images) or `reused` (copied from another file without running extraction). |
 | `should_be_classified` | boolean | yes | Whether Alfred is to classify the file. |
 | `exclude_from_classification_data` | boolean | yes | Whether the file is kept out of the data used to train classification. |
 | `classifier` | string | yes | Name of the classifier that handled the file. `""` when none did. |
@@ -535,7 +546,7 @@ The fields of `FileDetails`, as `get` returns them and as each item of `getAll` 
 | `is_duplicate_by_values` | boolean | yes | Whether a validation rule found that some of its values repeat those of other files. |
 | `is_parent` | boolean | yes | Whether Alfred split this file into several files. |
 | `parent_id` | string | no | Id of the file this one was split from. |
-| `group_role` | string | yes | `standalone` (not part of a group), `virtual` (the composed document) or `member` (a page of a group). |
+| `group_role` | `FileGroupRole` | yes | `standalone` (not part of a group), `virtual` (the composed document) or `member` (a page of a group). |
 | `group_id` | string | no | Id of the page group. Present when grouping ran for the file. |
 | `is_processing_unit` | boolean | yes | Whether the file is classified and extracted in its own right. |
 | `is_result_ready` | boolean | yes | Whether an automated result exists and can be read. |
@@ -580,7 +591,7 @@ Version 1 turned every key of every answer into camelCase. Version 2 hands the a
 | `uploadFile({ sessionId, file: { originalName } })` and the answer `{ fileId }`. | `uploadFile({ session_id, file: { original_name } })` and the answer `{ file_id }`. The old spellings of the two inputs still work and print a deprecation warning once. They stop working in version 3. |
 | `upload` options `fileName`, `fileNames`, `filename`, `filenames`, `pageRotation`, `propagateMetadata`, `parentFilePrefix`, `correlationId`, and the answer `{ jobId, correlationId, warnings }`. | `file_name`, `file_names`, `page_rotation`, `propagate_metadata`, `parent_file_prefix`, `correlation_id`, and the answer `{ job_id, correlation_id, warnings }`. The old spellings of the options still work and warn once. |
 | `uploadFile` without a `session_id` failed inside the form library. | It throws `session_id is required.` before sending. |
-| `FileDetails.status` and the other enumerations listed some values and accepted any string. | They list every value Alfred defines today and still accept any other text, because Alfred can add values. |
+| `FileDetails.status` and the other lists of values listed some values and accepted any string. | They are enums (`FileStatus`, `FileInputType`, `FileExtractionType`, `FileGroupRole`) that list every value Alfred defines today. The fields still accept any other text, because Alfred can add values, and plain text still compiles. |
 | The deprecated `File` type alias. | Removed. Use `FileDetails`. |
 
 New in version 2: `getAll`, `getEvents`, `getVersions`, `share`, `changeType`, `reextract` and `reprocess`.

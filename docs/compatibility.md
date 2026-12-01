@@ -20,7 +20,7 @@ Where the library knows an older Alfred answers differently, it handles it. Thes
 
 | Alfred version | What changed | What the library does |
 | --- | --- | --- |
-| Before 1.127.0 | The full view of a job (`jobs.get(jobId, { view: "full" })`) does not return the record the library reads. | The call rejects with a plain `Error`: `This server did not return a supported full job record (Alfred 1.127.0 or later).` |
+| Before 1.127.0 | The full view of a job (`jobs.get(jobId, { view: JobView.Full })`) does not return the record the library reads. | The call rejects with a plain `Error`: `This server did not return a supported full job record (Alfred 1.127.0 or later).` |
 | Before 1.130.0 | Files in a job have no `group_role`, `is_processing_unit` or `is_result_ready`. | The fields are optional in the types and are missing from the answer. Check for them before you use them. |
 | Before 1.131.0 | Real-time events `alfred_event_job_exceeded_retries` and `alfred_event_file_remove_tag` are sent under other names: `alfred_event_job_retry` (with a flag that says the retries are used up) and `alfred_event_file_change_tag` (with a removed document type and no new one). | `AlfredRealTimeClient.on` calls subscribers of the new names for both forms. A subscriber of `AlfredEvent.JobRetry` still receives the old form, and that event is deprecated. |
 | Before 1.131.0 | The `timestamp` of a real-time event is not set by the server. | It arrives as a date in year 1 (`0001-01-01T00:00:00.000Z`). Do not treat it as the time of the event on those versions. |
