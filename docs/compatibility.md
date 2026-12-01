@@ -34,6 +34,19 @@ Some behaviour on the Alfred side is not the library's but matters to callers:
 
 The library does not check the Alfred version itself. Against a version it does not know, a field can be missing or new. Answers are handed over as Alfred sends them, so a field the library does not list is still there.
 
+## API coverage
+
+The library has a method for every endpoint of the public API reference at <https://docs.tagshelf.dev> that an integration needs, listed by area in the [documentation index](README.md). These documented endpoints have no method, on purpose:
+
+| Endpoint | Why it has no method |
+| --- | --- |
+| `GET api/tag/classify` | An older way to classify a text against the workspace's document types. Use [standalone classification](classification.md), or submit the file as a job. |
+| `GET api/file/feature/{id}`, `GET api/file/package/{id}` | The data the Alfred console draws a file's page from. Its shape follows the console and is not described as a contract. [`files.get`](files.md#get), [`files.getEvents`](files.md#getevents) and [`files.getVersions`](files.md#getversions) return the same information in stable shapes. |
+| `GET api/file/public/{id}` | The address a shared link points to. It needs no credentials: open the `share_url` that [`files.share`](files.md#share) returns. |
+| `GET api/account/companies`, `GET api/account/tags/{companyId}` | For accounts that act for several associated workspaces. [`tags.getAll`](document-types.md) lists the document types of the caller's own workspace. |
+
+Endpoints that only Alfred's own tools and administrators may call (diagnostics, indexing, file properties and categories, and similar) are not part of the public API and are not covered.
+
 ## Runtime dependencies
 
 These are installed with the library. The ranges are the ones in `package.json`.
