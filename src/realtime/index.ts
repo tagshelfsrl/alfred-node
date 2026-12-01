@@ -65,6 +65,9 @@ const MAX_DEPTH = 8;
 const scrubText = (text: string, secrets: string[]): string =>
   secrets.reduce((result, secret) => result.split(secret).join(REDACTED), text);
 
+const containsSecret = (name: string, secrets: string[]): boolean =>
+  secrets.some((secret) => name.includes(secret));
+
 // Reads a property without letting a throwing getter escape.
 const read = (target: object, key: string): { value?: unknown } | undefined => {
   try {
@@ -120,6 +123,7 @@ const copyData = (
   }
   const copy: Record<string, unknown> = {};
   for (const key of Object.keys(value)) {
+    if (containsSecret(key, secrets)) continue;
     const got = read(value, key);
     if (!got) continue;
     const item = copyData(got.value, secrets, depth + 1, seen);
@@ -168,6 +172,7 @@ const sanitizeError = (
 
   for (const key of Object.getOwnPropertyNames(value)) {
     if (key === "message" || key === "name" || key === "stack") continue;
+    if (containsSecret(key, secrets)) continue;
     const got = read(value, key);
     if (!got) continue;
     const copy = copyData(got.value, secrets, depth, seen);

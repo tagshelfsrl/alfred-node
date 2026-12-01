@@ -814,6 +814,32 @@ describe("realtime: alfred realtime client", () => {
       expect(leaks(exposed(err))).toBe(true); // the original is untouched
     });
 
+    it("omits metadata named with the raw or encoded key without reading it", () => {
+      const getter = jest.fn(() => true);
+      const cause = Object.defineProperty(new Error("cause"), encodedKey, {
+        get: getter,
+      });
+      const data = Object.defineProperty({ code: "retry" }, `id:${apiKey}`, {
+        get: getter,
+        enumerable: true,
+      });
+      const err = Object.assign(new Error("failed"), {
+        [apiKey]: true,
+        cause,
+        data: [data, { [`url:${encodedKey}`]: true, ok: false }],
+      });
+
+      const received = connectErrorOf(err) as typeof err;
+
+      expect(getter).not.toHaveBeenCalled();
+      expect(Object.getOwnPropertyNames(received)).not.toContain(apiKey);
+      expect(Object.getOwnPropertyNames(received.cause)).not.toContain(
+        encodedKey
+      );
+      expect(received.data).toEqual([{ code: "retry" }, { ok: false }]);
+      expect(leaks(exposed(received))).toBe(false);
+    });
+
     it("removes it from a frozen error", () => {
       const err: any = new Error(`refused ${apiKey}`);
       err.data = { url: `http://x/?apiKey=${encodedKey}` };
