@@ -1,5 +1,5 @@
 import { io, Socket } from "socket.io-client";
-import { castProps, DataType } from "../utils/cast";
+import { markDatesAsUtc } from "../utils/cast";
 import { ClientConfiguration } from "../config";
 import { EventType } from "../config/constants";
 import { BulkTaskEvent, FileEvent, JobEvent } from "./types";
@@ -33,9 +33,6 @@ const STREAMS: EventType[] = [
   EventType.FileEvent,
   EventType.BulkTaskEvent,
 ];
-
-// Payload fields parsed into `Date` objects.
-const DATE_FIELDS = ["creationDate", "updateDate", "timestamp"];
 
 const REDACTED = "[redacted]";
 
@@ -316,7 +313,8 @@ export class AlfredRealTimeClient {
 
   /**
    * Registers a callback for every bulk task event (the `bulk_task_event`
-   * stream).
+   * stream). Alfred sends nothing on this stream today, so the callback is
+   * not called.
    * @param callback - A function that takes a `BulkTaskEvent` object and handles it.
    */
   onBulkTaskEvent(callback: RealtimeCallback<BulkTaskEvent>): void {
@@ -327,12 +325,12 @@ export class AlfredRealTimeClient {
    * Registers a callback for one kind of event, or for a whole stream.
    *
    * The server sends every event on one of three streams and names it in the
-   * payload's `eventName`; the SDK calls the callback only for payloads whose
-   * `eventName` matches. Two events that Alfred before 1.131.0 sends under
+   * payload's `event_name`; the SDK calls the callback only for payloads whose
+   * `event_name` matches. Two events that Alfred before 1.131.0 sends under
    * another name are also recognised: {@link AlfredEvent.JobExceededRetries}
-   * (sent as `alfred_event_job_retry` with `exceededRetries: true`) and
+   * (sent as `alfred_event_job_retry` with `exceeded_retries: true`) and
    * {@link AlfredEvent.FileRemoveTag} (sent as `alfred_event_file_change_tag`
-   * with `tagBeingRemovedId`).
+   * with `tag_being_removed_id`).
    *
    * Registering is additive: every callback registered for a name is called,
    * in registration order. A callback is called at most once per event.
@@ -476,7 +474,7 @@ export class AlfredRealTimeClient {
     let payload: any;
     try {
       payload = data;
-      castProps(payload, DATE_FIELDS, DataType.Date);
+      markDatesAsUtc(payload);
     } catch (err) {
       this.reportError(err);
       return;
@@ -485,22 +483,22 @@ export class AlfredRealTimeClient {
     const names: string[] = [stream];
     const eventName =
       payload !== null && typeof payload === "object"
-        ? payload.eventName
+        ? payload.event_name
         : undefined;
     if (typeof eventName === "string") {
       names.push(eventName);
       // Alfred before 1.131.0 sends these two events under another name.
       if (
         eventName === AlfredEvent.JobRetry &&
-        payload.exceededRetries === true
+        payload.exceeded_retries === true
       ) {
         names.push(AlfredEvent.JobExceededRetries);
       }
       if (
         eventName === AlfredEvent.FileChangeTag &&
-        payload.tagBeingRemovedId !== undefined &&
-        payload.tagBeingRemovedId !== null &&
-        (payload.newTagId === undefined || payload.newTagId === null)
+        payload.tag_being_removed_id !== undefined &&
+        payload.tag_being_removed_id !== null &&
+        (payload.new_tag_id === undefined || payload.new_tag_id === null)
       ) {
         names.push(AlfredEvent.FileRemoveTag);
       }

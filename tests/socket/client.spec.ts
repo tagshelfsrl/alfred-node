@@ -95,7 +95,7 @@ describe("realtime: alfred realtime client", () => {
     expect(__listenerCount("connect_error")).toBe(1);
   });
 
-  it("delivers job events to onJobEvent in camelCase with dates", () => {
+  it("delivers job events to onJobEvent in the names Alfred sends, with dates as text", () => {
     const client = new AlfredRealTimeClient(config, apiKey);
     const handler = jest.fn();
     client.onJobEvent(handler);
@@ -105,14 +105,40 @@ describe("realtime: alfred realtime client", () => {
 
     expect(handler).toHaveBeenCalledTimes(1);
     const event: JobEvent = handler.mock.calls[0][0];
-    expect(event.eventName).toBe(AlfredEvent.JobStart);
-    expect(event.jobId).toBe(payload.job_id);
-    expect(event.correlationId).toBe("alfred-node-test");
-    expect(event.creationDate.toISOString()).toBe("2026-11-26T16:34:41.500Z");
-    expect(event.updateDate.toISOString()).toBe("2026-11-26T16:34:45.173Z");
-    expect(event.timestamp).toBeInstanceOf(Date);
-    expect(event.timestamp.getUTCFullYear()).toBe(1);
-    expect(event).not.toHaveProperty("eventId");
+    expect(event.event_name).toBe(AlfredEvent.JobStart);
+    expect(event.job_id).toBe(payload.job_id);
+    expect(event.correlation_id).toBe("alfred-node-test");
+    // A date without a designator is UTC and gets a Z; others stay as sent.
+    expect(event.creation_date).toBe("2026-11-26T16:34:41.5Z");
+    expect(event.update_date).toBe("2026-11-26T16:34:45.1731087Z");
+    expect(event.timestamp).toBe("0001-01-01T00:00:00Z");
+    expect(event).not.toHaveProperty("eventName");
+    expect(event).not.toHaveProperty("event_id");
+  });
+
+  it("keeps every date as text and marks only the ones with no designator", () => {
+    const client = new AlfredRealTimeClient(config, apiKey);
+    const handler = jest.fn();
+    client.onJobEvent(handler);
+
+    __emit(
+      "job_event",
+      mockJobEvent({
+        event_name: "alfred_event_job_expired",
+        previous_stage: "in_progress",
+        attempt_started_at: "2026-11-20T10:00:00",
+        expiration_days: 7,
+        creation_date: "2026-11-26T12:34:41-04:00",
+        update_date: null,
+        timestamp: "2026-11-24T17:25:31.1234567Z",
+      })
+    );
+
+    const event = handler.mock.calls[0][0];
+    expect(event.attempt_started_at).toBe("2026-11-20T10:00:00Z");
+    expect(event.creation_date).toBe("2026-11-26T12:34:41-04:00");
+    expect(event.update_date).toBeNull();
+    expect(event.timestamp).toBe("2026-11-24T17:25:31.1234567Z");
   });
 
   it("delivers file events to onFileEvent and not to onJobEvent", () => {
@@ -127,11 +153,11 @@ describe("realtime: alfred realtime client", () => {
     expect(jobHandler).not.toHaveBeenCalled();
     expect(fileHandler).toHaveBeenCalledTimes(1);
     const event: FileEvent = fileHandler.mock.calls[0][0];
-    expect(event.eventName).toBe(AlfredEvent.FileStatusUpdate);
-    if (event.eventName === AlfredEvent.FileStatusUpdate) {
-      expect(event.tagId).toBeNull();
-      expect(event.blobUrl).toContain(event.fileId);
-      expect(event.creationDate.toISOString()).toBe("2026-11-26T16:34:41.940Z");
+    expect(event.event_name).toBe(AlfredEvent.FileStatusUpdate);
+    if (event.event_name === AlfredEvent.FileStatusUpdate) {
+      expect(event.tag_id).toBeNull();
+      expect(event.blob_url).toContain(event.file_id);
+      expect(event.creation_date).toBe("2026-11-26T16:34:41.94Z");
     }
   });
 
@@ -149,7 +175,7 @@ describe("realtime: alfred realtime client", () => {
     });
 
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(handler.mock.calls[0][0].eventName).toBe(AlfredEvent.BulkTaskStart);
+    expect(handler.mock.calls[0][0].event_name).toBe(AlfredEvent.BulkTaskStart);
     expect(byName).toHaveBeenCalledTimes(1);
   });
 
@@ -182,9 +208,9 @@ describe("realtime: alfred realtime client", () => {
     );
 
     expect(finished).toHaveBeenCalledTimes(1);
-    expect(finished.mock.calls[0][0].jobId).toBe(payload.job_id);
+    expect(finished.mock.calls[0][0].job_id).toBe(payload.job_id);
     expect(fileDone).toHaveBeenCalledTimes(1);
-    expect(fileDone.mock.calls[0][0].tagName).toBe("Invoice");
+    expect(fileDone.mock.calls[0][0].tag_name).toBe("Invoice");
   });
 
   it("accepts plain strings and stream names in on()", () => {
@@ -279,8 +305,8 @@ describe("realtime: alfred realtime client", () => {
       __emit("job_event", exceededRetriesBefore());
 
       expect(exceeded).toHaveBeenCalledTimes(1);
-      expect(exceeded.mock.calls[0][0].eventName).toBe(AlfredEvent.JobRetry);
-      expect(exceeded.mock.calls[0][0].exceededRetries).toBe(true);
+      expect(exceeded.mock.calls[0][0].event_name).toBe(AlfredEvent.JobRetry);
+      expect(exceeded.mock.calls[0][0].exceeded_retries).toBe(true);
       expect(retry).toHaveBeenCalledTimes(1);
 
       __emit(
@@ -322,7 +348,7 @@ describe("realtime: alfred realtime client", () => {
       __emit("file_event", removeTagBefore());
 
       expect(removed).toHaveBeenCalledTimes(1);
-      expect(removed.mock.calls[0][0].tagBeingRemovedName).toBe("Invoice");
+      expect(removed.mock.calls[0][0].tag_being_removed_name).toBe("Invoice");
       expect(changed).toHaveBeenCalledTimes(1);
       expect(both).toHaveBeenCalledTimes(1);
 
@@ -724,7 +750,7 @@ describe("realtime: alfred realtime client", () => {
       expect(stream.mock.calls.map((c) => c[0])).toEqual([
         "alfred_event_job_finished",
         null,
-        { jobId: "no name" },
+        { job_id: "no name" },
       ]);
       expect(byName).not.toHaveBeenCalled();
     });

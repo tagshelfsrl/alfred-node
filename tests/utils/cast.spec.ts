@@ -1,116 +1,128 @@
-import { castProps, DataType, parseDate } from "../../src/utils/cast";
+import { DATE_FIELDS, markDatesAsUtc } from "../../src/utils/cast";
+
+const mark = <T>(value: T, fields?: string[]): T => {
+  markDatesAsUtc(value, fields);
+  return value;
+};
 
 describe("utils: cast", () => {
-  it("should cast property(s) 'date' to Date", () => {
-    const obj = {
-      date: new Date().toISOString(),
-      appointment: {
-        date: new Date().toISOString(),
-        endDate: new Date().toISOString(),
-      },
+  it("names the date fields of an event", () => {
+    expect(DATE_FIELDS).toEqual([
+      "creation_date",
+      "update_date",
+      "timestamp",
+      "attempt_started_at",
+    ]);
+  });
+
+  it("appends Z to a date and time with no designator", () => {
+    const event = mark({
+      creation_date: "2026-11-26T16:34:41.94",
+      update_date: "2026-11-26T16:34:41",
+      timestamp: "0001-01-01T00:00:00",
+      attempt_started_at: "2026-11-26T16:34",
+    });
+
+    expect(event).toEqual({
+      creation_date: "2026-11-26T16:34:41.94Z",
+      update_date: "2026-11-26T16:34:41Z",
+      timestamp: "0001-01-01T00:00:00Z",
+      attempt_started_at: "2026-11-26T16:34Z",
+    });
+  });
+
+  it("reads the result as UTC whatever the machine's timezone", () => {
+    const event = mark({ creation_date: "2026-11-26T16:34:41.94" });
+
+    expect(new Date(event.creation_date).toISOString()).toBe(
+      "2026-11-26T16:34:41.940Z"
+    );
+  });
+
+  it("leaves strings with Z or an offset exactly as they are", () => {
+    const values = {
+      creation_date: "2026-11-26T16:34:41.5Z",
+      update_date: "2026-11-26T12:34:41-04:00",
+      timestamp: "2026-11-24T17:25:31.1234567Z",
+      attempt_started_at: "2026-11-26T12:34:41+0400",
     };
 
-    castProps(obj, ["date"], DataType.Date);
-
-    expect(obj.date).toBeInstanceOf(Date);
-    expect(obj.appointment.date).toBeInstanceOf(Date);
-    expect(typeof obj.appointment.endDate).toBe("string");
+    expect(mark({ ...values })).toEqual(values);
   });
 
-  it("should failed to cast property(s) 'random'", () => {
-    const spy = jest.spyOn(console, "warn");
-    const obj = {
-      random: Math.random(),
+  it("leaves a 7-digit fraction without a designator as it is, plus Z", () => {
+    expect(mark({ timestamp: "2026-11-26T16:34:45.1731087" })).toEqual({
+      timestamp: "2026-11-26T16:34:45.1731087Z",
+    });
+  });
+
+  it("leaves null, missing and non-string values alone", () => {
+    const event: Record<string, unknown> = {
+      creation_date: null,
+      update_date: undefined,
+      timestamp: 1700000000,
+      attempt_started_at: { nested: true },
     };
 
-    castProps(obj, ["random"], <DataType>"random");
+    markDatesAsUtc(event);
 
-    expect(typeof obj.random).toBe("number");
-    expect(spy).toHaveBeenCalled();
+    expect(event).toEqual({
+      creation_date: null,
+      update_date: undefined,
+      timestamp: 1700000000,
+      attempt_started_at: { nested: true },
+    });
+    expect("update_date" in event).toBe(true);
+    expect("timestamp" in mark({})).toBe(false);
   });
 
-  // Assertions use toISOString(), which is always UTC, so they hold whatever
-  // the machine's timezone is.
-  it("reads a date without a timezone as UTC", () => {
-    const obj: any = { creationDate: "2026-11-26T16:34:41.94" };
-
-    castProps(obj, ["creationDate"], DataType.Date);
-
-    expect(obj.creationDate.toISOString()).toBe("2026-11-26T16:34:41.940Z");
-  });
-
-  it("reads dates without seconds or fraction as UTC", () => {
-    expect(parseDate("2026-11-26T16:34").toISOString()).toBe(
-      "2026-11-26T16:34:00.000Z"
-    );
-    expect(parseDate("2026-11-26T16:34:41").toISOString()).toBe(
-      "2026-11-26T16:34:41.000Z"
-    );
-  });
-
-  it("keeps an explicit timezone", () => {
-    expect(parseDate("2026-11-26T16:34:41.5Z").toISOString()).toBe(
-      "2026-11-26T16:34:41.500Z"
-    );
-    expect(parseDate("2026-11-26T12:34:41-04:00").toISOString()).toBe(
-      "2026-11-26T16:34:41.000Z"
-    );
-    expect(parseDate("2026-11-26T12:34:41-0400").toISOString()).toBe(
-      "2026-11-26T16:34:41.000Z"
-    );
-  });
-
-  it("trims a 7-digit fraction", () => {
-    expect(parseDate("2026-11-26T16:34:45.1731087Z").toISOString()).toBe(
-      "2026-11-26T16:34:45.173Z"
-    );
-    expect(parseDate("2026-11-26T16:34:45.1731087").toISOString()).toBe(
-      "2026-11-26T16:34:45.173Z"
-    );
-  });
-
-  it("reads Alfred's unset date as year 1 UTC", () => {
-    const date = parseDate("0001-01-01T00:00:00");
-    expect(date.getUTCFullYear()).toBe(1);
-    expect(date.getUTCMonth()).toBe(0);
-    expect(date.getUTCDate()).toBe(1);
-    expect(date.getUTCHours()).toBe(0);
-  });
-
-  it("leaves null and undefined alone", () => {
-    const obj: any = { creationDate: null, updateDate: undefined };
-
-    castProps(obj, ["creationDate", "updateDate"], DataType.Date);
-
-    expect(obj.creationDate).toBeNull();
-    expect(obj.updateDate).toBeUndefined();
-    expect("updateDate" in obj).toBe(true);
-  });
-
-  it("casts timestamp, creationDate and updateDate", () => {
-    const obj: any = {
-      timestamp: "2026-11-26T16:35:06.4231065Z",
-      creationDate: "2026-11-26T16:34:41.5",
-      updateDate: "2026-11-26T16:35:06.5949809Z",
-      other: "2026-11-26T16:34:41.5",
+  it("leaves other strings in a date field as they are", () => {
+    const values = {
+      creation_date: "",
+      update_date: "not a date",
+      timestamp: "2026-11-26",
+      attempt_started_at: " 2026-11-26T16:34:41",
     };
 
-    castProps(obj, ["creationDate", "updateDate", "timestamp"], DataType.Date);
-
-    expect(obj.timestamp.toISOString()).toBe("2026-11-26T16:35:06.423Z");
-    expect(obj.creationDate.toISOString()).toBe("2026-11-26T16:34:41.500Z");
-    expect(obj.updateDate.toISOString()).toBe("2026-11-26T16:35:06.594Z");
-    expect(obj.other).toBe("2026-11-26T16:34:41.5");
+    expect(mark({ ...values })).toEqual(values);
   });
 
-  it("leaves Date values as they are and passes other values to Date", () => {
-    const date = new Date(0);
-    const obj: any = { a: date, b: 0, c: "not a date" };
+  it("does not touch fields that are not date fields", () => {
+    const event = mark({ other: "2026-11-26T16:34:41", metadata: "x" });
 
-    castProps(obj, ["a", "b", "c"], DataType.Date);
+    expect(event.other).toBe("2026-11-26T16:34:41");
+  });
 
-    expect(obj.a).toBe(date);
-    expect(obj.b.toISOString()).toBe("1970-01-01T00:00:00.000Z");
-    expect(Number.isNaN(obj.c.getTime())).toBe(true);
+  it("finds date fields at any depth, in objects and arrays", () => {
+    const event = mark({
+      items: [{ update_date: "2026-11-26T16:34:41" }, "2026-11-26T16:34:41"],
+      deep: { deeper: { creation_date: "2026-11-26T16:34:41.5" } },
+    });
+
+    expect(event).toEqual({
+      items: [{ update_date: "2026-11-26T16:34:41Z" }, "2026-11-26T16:34:41"],
+      deep: { deeper: { creation_date: "2026-11-26T16:34:41.5Z" } },
+    });
+  });
+
+  it("ignores values that are not objects", () => {
+    expect(() => {
+      markDatesAsUtc(null);
+      markDatesAsUtc(undefined);
+      markDatesAsUtc("2026-11-26T16:34:41");
+      markDatesAsUtc(5);
+    }).not.toThrow();
+  });
+
+  it("uses the fields it is given", () => {
+    const event = mark(
+      { when: "2026-11-26T16:34:41", timestamp: "2026-11-26T16:34:41" },
+      ["when"]
+    );
+
+    expect(event).toEqual({
+      when: "2026-11-26T16:34:41Z",
+      timestamp: "2026-11-26T16:34:41",
+    });
   });
 });

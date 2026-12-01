@@ -1,4 +1,5 @@
 import { CompanyInfo, Timestamps, EventProperties, Correlation } from "./base";
+import { JobEventStage } from "./values";
 import { AlfredEvent } from "../../../enums";
 
 /** Fields every job event carries. */
@@ -6,98 +7,127 @@ type JobBase = EventProperties &
   CompanyInfo &
   Timestamps &
   Correlation & {
-    jobId: string;
+    /** Id of the job the event is about. */
+    job_id: string;
   };
 
-/** Fields of the job create, retry and exceeded-retries events. */
+/** Fields of the job create and exceeded-retries events. */
 type JobDetails = {
-  userName: string;
+  /** Name of the user who submitted the job. Missing or `null` when there is none. */
+  user_name?: string | null;
+  /** Whether the job's files are merged into one document. */
   merge: boolean;
-  /** The job's metadata as a JSON string. Left out when the job has none. */
-  metadata?: string;
-  fileCount: number;
-  fileUrls: string[];
+  /** The job's metadata as JSON text. Missing or `null` when the job has none. */
+  metadata?: string | null;
+  /** Number of files in the job. */
+  file_count: number;
+  /** The URLs the job reads its files from. Empty when it has none. */
+  file_urls: string[];
+};
+
+/** Fields of the events that report how often a job was retried. */
+type JobRetries = {
+  /** How many times the job has been retried. */
+  retries: number;
+  /** Whether the job used up all its retries. */
+  exceeded_retries: boolean;
+  /** The errors recorded on the job. Empty when there are none. */
+  error_messages?: string[];
 };
 
 // Job events
+
+/** A job started. */
 export type JobStartEvent = JobBase & {
-  eventName: AlfredEvent.JobStart;
+  /** Always `alfred_event_job_start`. */
+  event_name: AlfredEvent.JobStart;
 };
 
+/** A job finished. */
 export type JobFinishedEvent = JobBase & {
-  eventName: AlfredEvent.JobFinished;
+  /** Always `alfred_event_job_finished`. */
+  event_name: AlfredEvent.JobFinished;
 };
 
+/** A job was created, or a draft job was submitted. */
 export type JobCreateEvent = JobBase &
   JobDetails & {
-    eventName: AlfredEvent.JobCreate;
+    /** Always `alfred_event_job_create`. */
+    event_name: AlfredEvent.JobCreate;
   };
 
+/** A job moved to another stage. */
 export type JobStageUpdateEvent = JobBase & {
-  eventName: AlfredEvent.JobStageUpdate;
-  /** The stage the job moved to, for example `syncing`. */
-  stage: string;
+  /** Always `alfred_event_job_stage_update`. */
+  event_name: AlfredEvent.JobStageUpdate;
+  /** The stage the job moved to. */
+  stage: JobEventStage;
 };
 
 /**
  * A job that used up its retries. Alfred before 1.131.0 sends it with the
- * `eventName` `alfred_event_job_retry`; from 1.131.0 it is
+ * `event_name` `alfred_event_job_retry`; from 1.131.0 it is
  * `alfred_event_job_exceeded_retries`. The SDK delivers both to subscribers of
- * {@link AlfredEvent.JobExceededRetries} and leaves `eventName` as sent.
+ * {@link AlfredEvent.JobExceededRetries} and leaves `event_name` as sent.
  */
 export type JobExceededRetriesEvent = JobBase &
-  JobDetails & {
-    eventName: AlfredEvent.JobExceededRetries | AlfredEvent.JobRetry;
-    retries: number;
-    exceededRetries: boolean;
-    errorMessages?: string[];
+  JobDetails &
+  JobRetries & {
+    /** The name Alfred used: the new one, or the one before 1.131.0. */
+    event_name: AlfredEvent.JobExceededRetries | AlfredEvent.JobRetry;
   };
 
-export type JobFailedEvent = JobBase & {
-  eventName: AlfredEvent.JobFailed;
-  retries: number;
-  exceededRetries: boolean;
-  errorMessages?: string[];
-};
+/** A job failed. */
+export type JobFailedEvent = JobBase &
+  JobRetries & {
+    /** Always `alfred_event_job_failed`. */
+    event_name: AlfredEvent.JobFailed;
+  };
 
-export type JobInvalidEvent = JobBase & {
-  eventName: AlfredEvent.JobInvalid;
-  retries: number;
-  exceededRetries: boolean;
-  errorMessages?: string[];
-  hasBrokenInputSources: boolean;
-};
+/** A job was found invalid. */
+export type JobInvalidEvent = JobBase &
+  JobRetries & {
+    /** Always `alfred_event_job_invalid`. */
+    event_name: AlfredEvent.JobInvalid;
+    /** Whether one of the job's input URLs could not be read. */
+    has_broken_input_sources: boolean;
+  };
 
+/** A job was canceled. */
 export type JobCancelledEvent = JobBase & {
-  eventName: AlfredEvent.JobCancelled;
-  /** Why the job was cancelled; `null` when no reason was recorded. */
-  cancellationReason?: string | null;
-  errorMessages?: string[];
+  /** Always `alfred_event_job_cancelled` (two "l"). */
+  event_name: AlfredEvent.JobCancelled;
+  /** Why the job was canceled. Missing or `null` when no reason was recorded. */
+  cancellation_reason?: string | null;
+  /** The errors recorded on the job. Empty when there are none. */
+  error_messages?: string[];
 };
 
+/** A job expired. */
 export type JobExpiredEvent = JobBase & {
-  eventName: AlfredEvent.JobExpired;
+  /** Always `alfred_event_job_expired`. */
+  event_name: AlfredEvent.JobExpired;
   /** The stage the job was in when it expired. */
-  previousStage: string;
-  /** When the job's current attempt started (UTC). */
-  attemptStartedAt: string;
-  expirationDays: number;
+  previous_stage: JobEventStage;
+  /** When the job's current attempt started, ISO 8601 UTC text. */
+  attempt_started_at: string;
+  /** The number of days after which a job of this account expires. */
+  expiration_days: number;
 };
 
 /**
- * @deprecated Not sent from Alfred 1.131.0. Before that version Alfred sent
- * this name only for a job that used up its retries; see
+ * @deprecated Alfred does not send this event from 1.131.0. Before that
+ * version it was sent only for a job that used up its retries; see
  * {@link JobExceededRetriesEvent}.
  */
 export type JobRetryEvent = JobBase &
-  JobDetails & {
-    eventName: AlfredEvent.JobRetry;
-    retries: number;
-    exceededRetries: boolean;
-    errorMessages?: string[];
+  JobDetails &
+  JobRetries & {
+    /** Always `alfred_event_job_retry`. */
+    event_name: AlfredEvent.JobRetry;
   };
 
-// Job and file event types
+/** Any event of the `job_event` stream. */
 export type JobEventType =
   | JobStartEvent
   | JobFinishedEvent
@@ -110,4 +140,5 @@ export type JobEventType =
   | JobExpiredEvent
   | JobRetryEvent;
 
+/** Any event of the `job_event` stream. */
 export type JobEvent = JobEventType;
