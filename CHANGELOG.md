@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.2.0](https://github.com/tagshelfsrl/alfred-node/compare/v1.1.8...v1.2.0) (2026-12-01)
+
+
+### Features
+
+* **classifications:** classify text or a file in one call ([#66](https://github.com/tagshelfsrl/alfred-node/issues/66)) ([9857cc5](https://github.com/tagshelfsrl/alfred-node/commit/9857cc5bb72c09b04b2ae155c5235b2e16c175f8))
+* **data-points:** describe every field of a data point value ([#63](https://github.com/tagshelfsrl/alfred-node/issues/63)) ([5212686](https://github.com/tagshelfsrl/alfred-node/commit/521268646808ea6fc083d0b69959b50b993fc76a))
+* **errors:** errors say what Alfred said; add timeouts and retries ([#68](https://github.com/tagshelfsrl/alfred-node/issues/68)) ([e799dc4](https://github.com/tagshelfsrl/alfred-node/commit/e799dc4db9790f1bfcd5093673f843d1af1b0f94))
+* **jobs:** job summaries, the full view, a job list and job actions ([#61](https://github.com/tagshelfsrl/alfred-node/issues/61)) ([dcd5bb8](https://github.com/tagshelfsrl/alfred-node/commit/dcd5bb86bdd71bd7dad55b0e659c4658618d2f00))
+
+
+### Bug Fixes
+
+* **accounts:** export WhoAmIResult with the other interfaces ([966c343](https://github.com/tagshelfsrl/alfred-node/commit/966c343299450f18b4104d90a10826fc071a588e))
+* **accounts:** return account details from whoAmI instead of the HTTP response ([487b947](https://github.com/tagshelfsrl/alfred-node/commit/487b94770e249a71aabaaa4790f804461efbe089))
+* **accounts:** whoAmI returns the account, not the HTTP response ([0ada7de](https://github.com/tagshelfsrl/alfred-node/commit/0ada7dec509ac966692bee16487cdf9907122636))
+* **auth:** sign HMAC requests the way Alfred checks them ([346bb73](https://github.com/tagshelfsrl/alfred-node/commit/346bb73a7b2e3b9cacea420d96d648493df15bbc))
+* **auth:** sign HMAC requests the way the API verifies them ([69a8e14](https://github.com/tagshelfsrl/alfred-node/commit/69a8e1431b80d2670997a8a6b6bd6d20791c184c))
+* **exports:** make types, event names and errors importable ([#67](https://github.com/tagshelfsrl/alfred-node/issues/67)) ([af313dc](https://github.com/tagshelfsrl/alfred-node/commit/af313dce16544a70542f3cc6266dd3511e3b3a99))
+* **files:** send the field names the API reads on URL upload and return the job ([1c96f77](https://github.com/tagshelfsrl/alfred-node/commit/1c96f77ecf8cee12c11cfb440a8bbaa8253eeada))
+* **files:** URL uploads send the right fields and return the job ([95f81c4](https://github.com/tagshelfsrl/alfred-node/commit/95f81c47c8107c6f8e49ffcdb2d195aaa20d357c))
+* **realtime:** single-event subscriptions fire; no crash on errors ([#69](https://github.com/tagshelfsrl/alfred-node/issues/69)) ([abb4b2b](https://github.com/tagshelfsrl/alfred-node/commit/abb4b2b3278f4e8f3706ff3544891ca37d9b7049))
+* **security:** ids and file names from outside cannot redirect or reshape a request ([#74](https://github.com/tagshelfsrl/alfred-node/issues/74)) ([1f74a20](https://github.com/tagshelfsrl/alfred-node/commit/1f74a20e503666dc41b3d62357be18fd44cba0f0))
+
 ## [1.1.8](https://github.com/tagshelfsrl/alfred-node/compare/v1.1.7...v1.1.8) (2025-10-14)
 
 
