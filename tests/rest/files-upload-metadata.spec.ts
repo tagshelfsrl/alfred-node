@@ -19,16 +19,16 @@ describe("rest: files.uploadFile with metadata", () => {
     };
 
     const resp = await client.files.uploadFile({
-      sessionId: "s1",
+      session_id: "s1",
       file: {
         buffer: Buffer.from("hello"),
-        originalName: "a.txt",
+        original_name: "a.txt",
         mimetype: "text/plain",
       },
-      metadata: { foo: "bar" },
-    } as any);
+      metadata: { foo: "bar", snake_key: 1, camelKey: 2 },
+    });
 
-    expect(resp).toEqual({ fileId: "f1" });
+    expect(resp).toEqual({ file_id: "f1" });
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe("post");
     expect(String(calls[0].headers["Content-Type"])).toContain(
@@ -37,7 +37,9 @@ describe("rest: files.uploadFile with metadata", () => {
     const body = calls[0].data.getBuffer().toString();
     expect(body).toContain('name="session_id"');
     expect(body).toContain('name="metadata"');
-    expect(body).toContain(JSON.stringify({ foo: "bar" }));
+    expect(body).toContain(
+      JSON.stringify({ foo: "bar", snake_key: 1, camelKey: 2 })
+    );
     expect(body).toContain('filename="a.txt"');
   });
 });
