@@ -50,12 +50,6 @@ const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
   (typeof value === "object" || typeof value === "function") &&
   typeof (value as PromiseLike<unknown>).then === "function";
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> => {
-  if (value === null || typeof value !== "object") return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null || Array.isArray(value);
-};
-
 // Node's hook for util.inspect (and so console.log).
 const INSPECT = Symbol.for("nodejs.util.inspect.custom");
 
@@ -68,14 +62,19 @@ const scrubText = (text: string, secrets: string[]): string =>
 const containsSecret = (name: string, secrets: string[]): boolean =>
   secrets.some((secret) => name.includes(secret));
 
-// Reads a property without letting a throwing getter escape.
-const read = (target: object, key: string): { value?: unknown } | undefined => {
+const tryRead = <T>(reader: () => T): T | undefined => {
   try {
-    return { value: (target as Record<string, unknown>)[key] };
+    return reader();
   } catch {
     return undefined;
   }
 };
+
+const read = (target: object, key: string): unknown =>
+  tryRead(() => (target as Record<string, unknown>)[key]);
+
+const isError = (value: unknown): value is Error =>
+  tryRead(() => value instanceof Error) === true;
 
 // The text of a thrown value that is not an Error.
 const describe = (value: unknown): string => {
@@ -112,31 +111,39 @@ const copyData = (
   ) {
     return value;
   }
-  if (value instanceof Error) {
+  if (typeof value !== "object" || depth >= MAX_DEPTH) return undefined;
+  if (isError(value)) {
     return sanitizeError(value, secrets, depth + 1, seen);
   }
-  if (!isPlainObject(value) || depth >= MAX_DEPTH) return undefined;
   if (seen.has(value)) return "[Circular]";
-  seen.add(value);
-  if (Array.isArray(value)) {
-    return value.map((item) => copyData(item, secrets, depth + 1, seen));
-  }
-  const copy: Record<string, unknown> = {};
-  for (const key of Object.keys(value)) {
-    if (containsSecret(key, secrets)) continue;
-    const got = read(value, key);
-    if (!got) continue;
-    const item = copyData(got.value, secrets, depth + 1, seen);
-    if (item !== undefined) {
-      Object.defineProperty(copy, key, {
-        value: item,
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
+  return tryRead(() => {
+    const array = Array.isArray(value);
+    if (!array) {
+      const proto = Object.getPrototypeOf(value);
+      if (proto !== Object.prototype && proto !== null) return undefined;
     }
-  }
-  return copy;
+    const copy = array ? new Array<unknown>(Number(value.length)) : {};
+    seen.add(value);
+    for (const key of Object.keys(value)) {
+      if (
+        Array.isArray(copy) &&
+        (!/^(?:0|[1-9]\d*)$/.test(key) || Number(key) >= copy.length)
+      ) {
+        continue;
+      }
+      if (containsSecret(key, secrets)) continue;
+      const item = copyData(read(value, key), secrets, depth + 1, seen);
+      if (item !== undefined) {
+        Object.defineProperty(copy, key, {
+          value: item,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+    return copy;
+  });
 };
 
 /**
@@ -152,30 +159,28 @@ const sanitizeError = (
   depth = 0,
   seen: Set<object> = new Set()
 ): Error => {
-  if (!(value instanceof Error)) {
+  if (!isError(value)) {
     return new Error(scrubText(describe(value), secrets));
   }
   if (seen.has(value)) return new Error("[Circular]");
   seen.add(value);
 
-  const message = read(value, "message")?.value;
+  const message = read(value, "message");
   const error = new Error(
     typeof message === "string" ? scrubText(message, secrets) : ""
   );
-  const name = read(value, "name")?.value;
+  const name = read(value, "name");
   if (typeof name === "string") error.name = scrubText(name, secrets);
-  const stack = read(value, "stack")?.value;
+  const stack = read(value, "stack");
   error.stack =
     typeof stack === "string"
       ? scrubText(stack, secrets)
       : `${error.name}: ${error.message}`;
 
-  for (const key of Object.getOwnPropertyNames(value)) {
+  for (const key of tryRead(() => Object.getOwnPropertyNames(value)) ?? []) {
     if (key === "message" || key === "name" || key === "stack") continue;
     if (containsSecret(key, secrets)) continue;
-    const got = read(value, key);
-    if (!got) continue;
-    const copy = copyData(got.value, secrets, depth, seen);
+    const copy = copyData(read(value, key), secrets, depth, seen);
     if (copy !== undefined) {
       Object.defineProperty(error, key, {
         value: copy,

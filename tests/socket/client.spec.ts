@@ -886,6 +886,54 @@ describe("realtime: alfred realtime client", () => {
       expect(leaks(exposed(received))).toBe(false);
     });
 
+    it("still reports the scrubbed error when metadata cannot be listed", () => {
+      const err = Object.assign(new Error(`refused ${apiKey}`), {
+        name: "ConnectionError",
+        stack: `connection failed: ${encodedKey}`,
+        data: "unavailable",
+      });
+      const ownNames = Object.getOwnPropertyNames;
+      const listing = jest.spyOn(Object, "getOwnPropertyNames");
+      listing.mockImplementation((target) => {
+        if (target === err) throw new Error("metadata unavailable");
+        return ownNames(target);
+      });
+      try {
+        for (const report of [connectErrorOf, thrownErrorOf]) {
+          const received = report(err);
+          expect(received.message).toBe("refused [redacted]");
+          expect(received.name).toBe("ConnectionError");
+          expect(received.stack).toBe("connection failed: [redacted]");
+          expect(received).not.toHaveProperty("data");
+        }
+      } finally {
+        listing.mockRestore();
+      }
+    });
+
+    it("preserves readable siblings and copies only real array elements", () => {
+      const opaque = Object.create(null);
+      const list = Object.assign([opaque, `ok ${apiKey}`], {
+        extra: true,
+        4294967295: true,
+      });
+      const err = Object.assign(new Error("failed"), { list });
+      const keys = Object.keys;
+      const listing = jest.spyOn(Object, "keys");
+      listing.mockImplementation((target) => {
+        if (target === opaque) throw new Error("metadata unavailable");
+        return keys(target);
+      });
+      try {
+        const received = connectErrorOf(err) as typeof err;
+        expect(received.list).toHaveLength(2);
+        expect(Object.keys(received.list)).toEqual(["1"]);
+        expect(received.list[1]).toBe("ok [redacted]");
+      } finally {
+        listing.mockRestore();
+      }
+    });
+
     it("rebuilds an error whose message and stack are not strings", () => {
       const err = new Error("x");
       // The stack first: on Node 18 and 20, touching `stack` formats it from
@@ -938,6 +986,23 @@ describe("realtime: alfred realtime client", () => {
 
       expect(received.data.next).toBeDefined();
       expect(leaks(exposed(received))).toBe(false);
+    });
+
+    it("also bounds nested error causes", () => {
+      type WithCause = Error & { cause?: WithCause };
+      let root: WithCause = new Error("root");
+      for (let depth = 0; depth < 20; depth++) {
+        root = Object.assign(new Error(`failure ${apiKey}`), { cause: root });
+      }
+      let current: WithCause | undefined = connectErrorOf(root);
+      let count = 0;
+      while (current) {
+        expect(current.message).toBe("failure [redacted]");
+        current = current.cause;
+        count++;
+      }
+      expect(count).toBeGreaterThan(1);
+      expect(count).toBeLessThan(21);
     });
 
     it("builds an error from a value that is not an error", () => {
