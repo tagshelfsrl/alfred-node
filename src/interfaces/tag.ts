@@ -1,3 +1,5 @@
+import { Extensible } from "./common";
+
 /** One document type as `GET api/tags` lists it. */
 export interface TagListItem {
   /** Id of the document type. */
@@ -55,28 +57,23 @@ export interface TagPage {
 }
 
 /** Kind of value a data point holds. */
-export type TagDataPointDataType =
-  | "decimal"
-  | "string"
-  | "date_time"
-  | "boolean"
-  | "integer";
+export type TagDataPointDataType = Extensible<
+  "decimal" | "string" | "date_time" | "boolean" | "integer"
+>;
 
 /** Shape of a data point's value. */
-export type TagDataPointFieldType =
+export type TagDataPointFieldType = Extensible<
   | "simple_value"
   | "multiple_values"
   | "line_items"
   | "captured_feature"
-  | "structured_object";
+  | "structured_object"
+>;
 
 /** Where the value of a data point comes from. */
-export type TagDataPointValueSource =
-  | "none"
-  | "system"
-  | "data"
-  | "user"
-  | "visual";
+export type TagDataPointValueSource = Extensible<
+  "none" | "system" | "data" | "user" | "visual"
+>;
 
 /**
  * A data point (a field Alfred extracts) of a document type. Without

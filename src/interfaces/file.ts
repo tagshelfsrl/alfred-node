@@ -1,10 +1,11 @@
+import { Extensible } from "./common";
 import type { JobInputPriority } from "./job";
 
 /**
  * Where a file is in Alfred's processing. These are all the values Alfred
  * defines. The file's documentation page explains each one.
  */
-export type FileStatus =
+export type FileStatus = Extensible<
   | "uploaded"
   | "metadata"
   | "pre_processing"
@@ -41,16 +42,21 @@ export type FileStatus =
   | "pending_job_validation"
   | "preparing"
   | "prepared"
-  | "password_required";
+  | "password_required"
+>;
 
 /** How a file entered Alfred: as it is, as an original that was split, as a part of one, or composed. */
-export type FileInputType = "single_unit" | "primary" | "derived" | "virtual";
+export type FileInputType = Extensible<
+  "single_unit" | "primary" | "derived" | "virtual"
+>;
 
 /** How a file's data points were extracted. */
-export type FileExtractionType = "none" | "text" | "multimodal" | "reused";
+export type FileExtractionType = Extensible<
+  "none" | "text" | "multimodal" | "reused"
+>;
 
 /** The part a file plays in a group of pages that make up one document. */
-export type FileGroupRole = "standalone" | "virtual" | "member";
+export type FileGroupRole = Extensible<"standalone" | "virtual" | "member">;
 
 /**
  * The details of a file, as `files.get` and `files.getAll` return them.

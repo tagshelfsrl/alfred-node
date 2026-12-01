@@ -580,7 +580,7 @@ Version 1 turned every key of every answer into camelCase. Version 2 hands the a
 | `uploadFile({ sessionId, file: { originalName } })` and the answer `{ fileId }`. | `uploadFile({ session_id, file: { original_name } })` and the answer `{ file_id }`. The old spellings of the two inputs still work and print a deprecation warning once. They stop working in version 3. |
 | `upload` options `fileName`, `fileNames`, `filename`, `filenames`, `pageRotation`, `propagateMetadata`, `parentFilePrefix`, `correlationId`, and the answer `{ jobId, correlationId, warnings }`. | `file_name`, `file_names`, `page_rotation`, `propagate_metadata`, `parent_file_prefix`, `correlation_id`, and the answer `{ job_id, correlation_id, warnings }`. The old spellings of the options still work and warn once. |
 | `uploadFile` without a `session_id` failed inside the form library. | It throws `session_id is required.` before sending. |
-| `FileDetails.status` and the other enumerations accepted any string. | They are unions of the values Alfred defines. |
+| `FileDetails.status` and the other enumerations listed some values and accepted any string. | They list every value Alfred defines today and still accept any other text, because Alfred can add values. |
 | The deprecated `File` type alias. | Removed. Use `FileDetails`. |
 
 New in version 2: `getAll`, `getEvents`, `getVersions`, `share`, `changeType`, `reextract` and `reprocess`.

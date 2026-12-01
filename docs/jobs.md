@@ -126,7 +126,7 @@ Changed in version 2: every field name above was camelCase in version 1 (`fileSo
 
 `completed`, `failed`, `invalid`, `canceled` and `expired` end a job unless someone restarts it. `canceling` and `restarting` are on the way to another stage.
 
-Changed in version 2: `JobStage`, `JobPriority`, `JobFileStatus` and `JobFileGroupRole` list the known values only. Version 1 also accepted any other string.
+`JobStage`, `JobPriority`, `JobFileStatus` and `JobFileGroupRole` list the values Alfred sends today, and their types also accept any other text. Alfred can add a value in a later release, so handle a value you do not recognise (a `default` branch in a `switch`) instead of assuming the list is complete.
 
 ## Methods
 

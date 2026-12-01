@@ -1,8 +1,11 @@
+import { Extensible } from "./common";
+import { FileGroupRole, FileStatus } from "./file";
+
 /** Which representation of a job the API returns. `summary` is the default. */
 export type JobView = "summary" | "full";
 
 /** Where a job is in its processing, as the API names the stage. */
-export type JobStage =
+export type JobStage = Extensible<
   | "queued"
   | "started"
   | "downloading"
@@ -23,59 +26,23 @@ export type JobStage =
   | "draft"
   | "expired"
   | "canceling"
-  | "restarting";
+  | "restarting"
+>;
 
 /** Priorities a caller can send when creating a job or uploading remote files. */
 export type JobInputPriority = "low" | "normal" | "high" | "urgent";
 
 /** Priority as the summary view sends it: lowercase. */
-export type JobPriority = JobInputPriority;
+export type JobPriority = Extensible<JobInputPriority>;
 
 /** Priority as the full view sends it: the same four values, capitalised. */
-export type JobFullPriority = Capitalize<JobInputPriority>;
+export type JobFullPriority = Extensible<Capitalize<JobInputPriority>>;
 
 /** Where a file of a job is in its processing, as the API names the status. */
-export type JobFileStatus =
-  | "uploaded"
-  | "metadata"
-  | "pre_processing"
-  | "pre_processed"
-  | "decomposing"
-  | "decomposed"
-  | "transforming"
-  | "transformed"
-  | "classifying"
-  | "classified"
-  | "indexing"
-  | "indexed"
-  | "extracting"
-  | "extracted"
-  | "confirmation_required"
-  | "confirmation_submitted"
-  | "confirmed"
-  | "finished"
-  | "re_tagged"
-  | "tag_removed"
-  | "failed_classification"
-  | "deleted"
-  | "duplicate"
-  | "waiting_to_be_sent_to_third_party"
-  | "sent_to_third_party"
-  | "re_queued"
-  | "failed_extraction"
-  | "failed_to_send_to_third_party"
-  | "failed_file_operation"
-  | "failed_transformation"
-  | "failed_job"
-  | "canceled_job"
-  | "requeued_for_extraction"
-  | "pending_job_validation"
-  | "preparing"
-  | "prepared"
-  | "password_required";
+export type JobFileStatus = FileStatus;
 
 /** How a file relates to a grouped document: alone, the grouped document itself, or one of its pages. */
-export type JobFileGroupRole = "standalone" | "virtual" | "member";
+export type JobFileGroupRole = FileGroupRole;
 
 /** The short job record returned by default. */
 export interface JobSummary {
@@ -388,7 +355,7 @@ export interface BulkFileOperation {
 }
 
 /** What happened to one file of a bulk file operation. */
-export type BulkFileOutcome = "done" | "skipped" | "failed";
+export type BulkFileOutcome = Extensible<"done" | "skipped" | "failed">;
 
 /** The result for one file of a bulk file operation. */
 export interface BulkFileOperationFileResult {

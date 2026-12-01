@@ -317,7 +317,7 @@ What to do:
 
 - Payload names. Version 1 renamed every key to camelCase (`eventName`, `jobId`, `tagBeingRemovedId`, `fileNameWithoutExtension`). Version 2 does not rename anything: use `event_name`, `job_id`, `tag_being_removed_id`, `file_name_without_extension`. This applies to `AlfredEvent` checks in your callbacks too: compare `event.event_name`, not `event.eventName`.
 - Dates. Version 1 turned `creationDate`, `updateDate` and `timestamp` into `Date` objects. Version 2 keeps them as ISO 8601 text (`creation_date`, `update_date`, `timestamp`), and so does `attempt_started_at`, which version 1 already left as text. Wrap a value in `new Date(...)` where you need a `Date`. A date with no timezone designator now has `Z` appended, which is how version 1 read it too.
-- Types. `tag_id` and `tag_name` are typed as possibly missing or `null`. `stage`, `previous_stage`, `file_status` and `classification_status` are unions of the values Alfred sends. The `eventId` and `eventTime` fields of the version 1 types and the misspelt `bloUrl` are gone: Alfred never sent them on a socket.
+- Types. `tag_id` and `tag_name` are typed as possibly missing or `null`. `stage`, `previous_stage`, `file_status` and `classification_status` list the values Alfred sends today and accept any other text, because Alfred can add values. The `eventId` and `eventTime` fields of the version 1 types and the misspelt `bloUrl` are gone: Alfred never sent them on a socket.
 - Unchanged: the method names, additive subscriptions, the error handling, the connection lifecycle and the removal of the API key from errors and output.
 
 ## See also

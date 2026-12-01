@@ -1,15 +1,17 @@
+import { Extensible } from "./common";
+
 /** How a caller proved who it is. */
-export type AuthenticationType = "ApiKey" | "Bearer" | "HMAC";
+export type AuthenticationType = Extensible<"ApiKey" | "Bearer" | "HMAC">;
 
 /** Whether an account may use Alfred. */
-export type AccountStatus = "active" | "suspended" | "purged";
+export type AccountStatus = Extensible<"active" | "suspended" | "purged">;
 
 /** The answer of `GET api/tagshelf/who-am-i`. */
 export interface WhoAmIResult {
   /** Network address (IP and port) the request came from, as Alfred saw it. Empty when Alfred could not tell. */
   request_origin_ip_address: string;
   /** How the caller signed in. Alfred sends a plain string; the three known values are listed. */
-  authentication_type: AuthenticationType | (string & {});
+  authentication_type: AuthenticationType;
   /** Id of the API key's application. All zeros when the caller is not an API key. */
   app_id: string;
   /** Name of the API key's application. Empty when the caller is not an API key. */
@@ -39,7 +41,7 @@ export interface PingResult {
 }
 
 /** How well the API's database is working. */
-export type DatabaseStatus = "online" | "degraded" | "offline";
+export type DatabaseStatus = Extensible<"online" | "degraded" | "offline">;
 
 /** The answer of `GET api/tagshelf/status`. */
 export interface StatusResult {

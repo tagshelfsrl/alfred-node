@@ -1,3 +1,5 @@
+import { Extensible } from "./common";
+
 /**
  * Severity of a validation rule, as a number: `0` information, `1` warning,
  * `2` error.
@@ -5,7 +7,9 @@
 export type DataPointValidationSeverity = 0 | 1 | 2;
 
 /** Overall outcome of the validation of one value. */
-export type DataPointValidationStatus = "passed" | "failed" | "skipped";
+export type DataPointValidationStatus = Extensible<
+  "passed" | "failed" | "skipped"
+>;
 
 /**
  * Outcome of one validator for one value, inside the `Results` list of a
@@ -147,12 +151,13 @@ export type DataPointValue = DataPointResult;
  * The kind of value a data point holds. These are .NET names, not
  * snake_case, in the answers of `getDefinitions()` and `getDefinition()`.
  */
-export type DataPointFieldType =
+export type DataPointFieldType = Extensible<
   | "SimpleValue"
   | "MultipleValues"
   | "LineItems"
   | "CapturedFeature"
-  | "StructuredObject";
+  | "StructuredObject"
+>;
 
 /**
  * The definition of one data point of a document type, as returned by

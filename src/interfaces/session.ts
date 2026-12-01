@@ -1,5 +1,7 @@
+import { Extensible } from "./common";
+
 /** Where a deferred session stands. */
-export type SessionStatus = "open" | "closed" | "expired";
+export type SessionStatus = Extensible<"open" | "closed" | "expired">;
 
 /** The answer of `POST api/deferred/create`. */
 export interface CreateSessionResult {
