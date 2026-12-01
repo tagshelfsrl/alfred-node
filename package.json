@@ -6,13 +6,37 @@
   "files": [
     "lib/"
   ],
+  "types": "lib/index.d.ts",
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tagshelfsrl/alfred-node.git"
+  },
+  "homepage": "https://github.com/tagshelfsrl/alfred-node#readme",
+  "bugs": {
+    "url": "https://github.com/tagshelfsrl/alfred-node/issues"
+  },
+  "keywords": [
+    "alfred",
+    "tagshelf",
+    "document processing",
+    "ocr",
+    "data extraction",
+    "classification",
+    "idp",
+    "sdk",
+    "api client",
+    "typescript"
+  ],
   "scripts": {
     "build": "tsc",
     "lint": "eslint 'src/**/*.{js,ts,tsx}'",
     "test": "jest --coverage --detectOpenHandles"
   },
   "author": "Raúl Roa",
-  "license": "ISC",
+  "license": "MIT",
   "devDependencies": {
     "@types/humps": "^2.0.6",
     "@types/jest": "^29.5.11",

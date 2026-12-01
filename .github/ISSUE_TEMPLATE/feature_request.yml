@@ -1,0 +1,32 @@
+name: Feature request
+description: Ask for a new feature or a change.
+title: "feat: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the idea. Do not include credentials, API keys or customer documents.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: Describe the problem you want to solve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like the library to do
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Confirmation
+      options:
+        - label: This issue contains no credentials, API keys or customer documents.
+          required: true
