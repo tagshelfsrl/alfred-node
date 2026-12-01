@@ -22,7 +22,7 @@ const client = new AlfredClient(Configuration.v1("production"), {
 const tags = client.tags;
 ```
 
-The examples below use `client`. Types are importable from the package's `interfaces` (`Tag`, `TagListItem`, `TagPage`, `TagDataPoint`, `GetTagsOptions`, `GetTagsPagedOptions`, `GetTagOptions`, `CreateTagRequest`, `CreateTagResult`, `UpdateTagRequest`, `UpdateTagResult`).
+The examples below use `client`. The types are named `Tag`, `TagListItem`, `TagPage`, `TagDataPoint`, `GetTagsOptions`, `GetTagsPagedOptions`, `GetTagOptions`, `CreateTagRequest`, `CreateTagResult`, `UpdateTagRequest` and `UpdateTagResult`.
 
 ## Who can call these methods
 
