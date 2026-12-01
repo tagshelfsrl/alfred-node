@@ -2,11 +2,14 @@ name: On Merge
 
 on:
   push:
-    branches: [master]
+    branches:
+      - master
+      - development
 
+# Read-only by default: the test job runs project and dependency code on every
+# push. Only the release job, which runs for master alone, may write.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   test:
@@ -17,14 +20,17 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
+      # A current Node for the lint tooling; pull requests already test on
+      # every supported version, 18 included.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22
 
       - name: Install deps
-        run: npm install
+        run: npm ci
 
       - name: Run lint
         run: npm run lint
@@ -32,21 +38,29 @@ jobs:
       - name: Run unit tests
         run: npm run test
 
+  # Releases are prepared and published from master only. development is the
+  # default branch, so the branch is named here: left out, release-please
+  # would open its release pull request against the default branch.
   release:
     needs: [test]
+    if: github.ref_name == 'master'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
         with:
           release-type: node
           token: ${{ secrets.PPAT_TOKEN }}
+          target-branch: master
       - uses: actions/checkout@v4
         if: ${{ steps.release.outputs.release_created }}
       - uses: actions/setup-node@v4
         if: ${{ steps.release.outputs.release_created }}
         with:
-          node-version: 18
+          node-version: 22
           registry-url: "https://registry.npmjs.org"
           scope: "@tagshelf"
       - run: npm ci
