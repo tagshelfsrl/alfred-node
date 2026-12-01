@@ -92,7 +92,8 @@ export class Accounts {
    * metadata templates; a platform administrator gets every setting except
    * the storage account key.
    *
-   * @returns The settings the caller may see.
+   * @returns The settings the caller may see. A platform administrator whose workspace has no
+   * settings yet gets an empty answer (`null`); a workspace caller always gets an object.
    * @throws {AuthenticationError} When the credentials are not accepted.
    * @throws {HTTPError} When Alfred answers with another error status.
    */

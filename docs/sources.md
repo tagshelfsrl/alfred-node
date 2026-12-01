@@ -109,7 +109,9 @@ Alfred answers HTTP 200 with no body. The method resolves with nothing.
 await sources.remove("invoices-bucket");
 ```
 
-When the workspace has no source with that name, Alfred answers 404 and the SDK throws a `NotFoundError`. After that, no job can refer to the source by that name.
+When the workspace has no source with that name, Alfred answers 404 and the SDK throws a `NotFoundError`.
+
+After a source is removed, no new job can refer to it by that name. Removing a source does nothing to the key at your storage provider: if the key should stop working, revoke it there.
 
 ## Credentials
 
@@ -125,7 +127,7 @@ What you must do:
 - Read the credentials from the environment or a secrets store, as in the examples, not from source code.
 - Give the source its own keys, limited to read access on the containers you need, so you can revoke them without affecting anything else.
 
-Alfred never returns the credentials. This API has no call to change them: to replace a key, remove the source and create it again, or use the Alfred console.
+Alfred never returns the credentials, and this API has no call to change them. To replace a key, use the Alfred console. Do not rely on removing a source and creating it again under the same name: Alfred can still treat the name as taken after the source is removed, and then refuses the new one.
 
 ## Errors
 

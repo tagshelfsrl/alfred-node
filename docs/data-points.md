@@ -109,7 +109,7 @@ Keys are PascalCase. A key with no value is left out.
 | `DurationMs` | number | yes | How long the whole run took, in milliseconds. |
 | `Results` | array | yes | One entry per validator, in the order they ran. |
 | `Summary` | object | no | Counts over `Results`. |
-| `Reason` | string | no | Why the run was skipped, such as `tenant_disabled`, `infrastructure_error` or `timeout`. |
+| `Reason` | string | no | Why the run was skipped, when Alfred says so. Alfred does not fill it in today, so expect it to be missing. |
 | `MustPassValidation` | boolean | yes | Whether the data point is set so that its value must pass validation. |
 
 Each entry of `Results`:

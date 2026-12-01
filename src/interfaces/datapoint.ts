@@ -74,7 +74,7 @@ export interface DataPointValidation {
   Results: DataPointValidatorResult[];
   /** Counts over `Results`. */
   Summary?: DataPointValidationSummary;
-  /** Why the run was skipped, such as `tenant_disabled` or `timeout`. Left out unless `Status` is `skipped`. */
+  /** Why the run was skipped, when Alfred says so. Alfred does not fill it in today, so expect it to be missing. */
   Reason?: string;
   /** `true` when the data point is set so that its value must pass validation. */
   MustPassValidation: boolean;

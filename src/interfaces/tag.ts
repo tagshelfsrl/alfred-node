@@ -151,7 +151,7 @@ export interface CreateTagRequest {
 export interface CreateTagResult {
   /** Id of the new document type. */
   id: string;
-  /** Notes about the new type. Missing unless there is something to say, for example that no description was given. */
+  /** Notes about the new type, for example that no description was given. An empty list when there is nothing to say. */
   warnings?: string[];
 }
 

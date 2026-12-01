@@ -144,7 +144,7 @@ Alfred answers 201 with:
 | Field | Type | Always present | Meaning |
 |---|---|---|---|
 | `id` | string | yes | Id of the new type. |
-| `warnings` | string[] | no | Present when the description is missing or blank. |
+| `warnings` | string[] | no | Notes about the new type. Alfred adds one when the description is missing or blank; otherwise the list is empty. |
 
 ```ts
 const { id, warnings } = await client.tags.create({

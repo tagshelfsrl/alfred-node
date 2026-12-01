@@ -59,7 +59,9 @@ export class Sources {
   }
 
   /**
-   * Removes a remote source. Jobs that name it can no longer read from it.
+   * Removes a remote source from the workspace's list, so new jobs can no
+   * longer name it. The key at the storage provider is not touched: revoke it
+   * there if it should stop working.
    *
    * @param sourceName - The source's name (its `source_name`, not its `id`).
    * @throws {Error} When `sourceName` is blank, `.` or `..`.
