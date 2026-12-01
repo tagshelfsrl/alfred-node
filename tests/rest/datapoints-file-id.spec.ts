@@ -5,30 +5,37 @@ import { mockRequest } from "../mock-utils";
 const config = Configuration.v1("staging");
 const auth = { apiKey: "AXXXXXXXX" };
 
-describe("rest: datapoints file id", () => {
-  it("encodes the file id in the path", async () => {
+const methods: Array<[string, string, string, string]> = [
+  ["getValues", "fileId", "api/values/file/", "x"],
+  ["getValuesByTag", "tagId", "api/values/tag/", "x"],
+  ["getReport", "tagId", "api/report/tag/", "x"],
+  ["getDefinitions", "tagId", "api/metadata/tag/", "x"],
+  ["getDefinition", "dataPointId", "api/metadata/detail/", "x"],
+];
+
+const call = (dp: DataPoints, method: string, id: unknown) =>
+  (dp as any)[method](id);
+
+describe.each(methods)("rest: datapoints %s id", (method, name, prefix) => {
+  it("encodes the id in the path", async () => {
     const client = new AlfredClient(config, auth);
     client._http.get = mockRequest(client, { data: [] });
 
-    await new DataPoints(client).getValues("../../job/all?page=1#");
+    await call(new DataPoints(client), method, "../../job/all?page=1#");
 
     const url = (client._http.get as jest.Mock).mock.calls[0][0];
-    expect(url).toBe("api/values/file/..%2F..%2Fjob%2Fall%3Fpage%3D1%23");
-    expect(url.slice("api/values/file/".length)).not.toMatch(/[?/#]/);
-    await new DataPoints(client).getValues("x?y=1");
-    expect((client._http.get as jest.Mock).mock.calls[1][0]).toBe(
-      "api/values/file/x%3Fy%3D1"
-    );
+    expect(url).toBe(`${prefix}..%2F..%2Fjob%2Fall%3Fpage%3D1%23`);
+    expect(url.slice(prefix.length)).not.toMatch(/[?/#]/);
   });
 
   it.each(["", "  ", undefined, null, 5])(
-    "rejects a blank file id (%p) before any request",
+    "rejects a blank id (%p) before any request",
     async (id) => {
       const client = new AlfredClient(config, auth);
       client._http.get = jest.fn();
 
-      await expect(new DataPoints(client).getValues(id as any)).rejects.toThrow(
-        "fileId is required."
+      await expect(call(new DataPoints(client), method, id)).rejects.toThrow(
+        `${name} is required.`
       );
       expect(client._http.get).not.toHaveBeenCalled();
     }
@@ -40,8 +47,8 @@ describe("rest: datapoints file id", () => {
       const client = new AlfredClient(config, auth);
       client._http.get = jest.fn();
 
-      await expect(new DataPoints(client).getValues(id)).rejects.toThrow(
-        "fileId is not a valid id."
+      await expect(call(new DataPoints(client), method, id)).rejects.toThrow(
+        `${name} is not a valid id.`
       );
       expect(client._http.get).not.toHaveBeenCalled();
     }
