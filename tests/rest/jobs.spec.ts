@@ -1,12 +1,16 @@
 import Jobs from "../../src/rest/jobs";
 import { mockRequest } from "../mock-utils";
 import { AlfredClient, Configuration } from "../../src";
+import { resetDeprecationWarnings } from "../../src/utils/wire-names";
 import type {
+  BulkFileOperationAccepted,
+  BulkFileOperationDone,
   CreateJob,
   GetJobOptions,
-  JobFile,
   JobFull,
   JobSummary,
+  ListJobsOptions,
+  RestartJobOptions,
 } from "../../src";
 
 const config = Configuration.v1("staging");
@@ -97,17 +101,27 @@ describe("rest: jobs", () => {
     return { client, jobs: new Jobs(client) };
   };
 
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    resetDeprecationWarnings();
+    warn = jest.spyOn(process, "emitWarning").mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  const weirdIds = ["a/b", "a?b=1", "a#b", "a b"];
+
   describe("get", () => {
-    it("returns the summary and sends no view by default", async () => {
+    it("returns the summary as received and sends no view by default", async () => {
       const { client, jobs } = setup();
-      client._http.get = mockRequest(client, { data: summaryData() });
+      const answer = summaryData();
+      client._http.get = mockRequest(client, { data: answer });
 
       const resp = await jobs.get(JOB_ID);
 
-      expect(resp.id).toBe(JOB_ID);
-      expect(resp.fileSourcesCount).toBe(1);
-      expect(resp.hasConfirmationRequiredFiles).toBe(false);
-      expect(resp.startDate).toBeUndefined();
+      expect(resp).toBe(answer);
+      expect(resp.file_sources_count).toBe(1);
+      expect(resp.has_confirmation_required_files).toBe(false);
+      expect(resp.start_date).toBeUndefined();
       expect(client._http.get).toHaveBeenCalledWith(
         `api/job/detail/${JOB_ID}`,
         { params: {} }
@@ -123,8 +137,8 @@ describe("rest: jobs", () => {
       const explicit: JobSummary = await jobs.get(JOB_ID, { view: "summary" });
       const noView: JobSummary = await jobs.get(JOB_ID, {});
 
-      expect(explicit.failedFilesCount).toBe(0);
-      expect(noView.failedFilesCount).toBe(0);
+      expect(explicit.failed_files_count).toBe(0);
+      expect(noView.failed_files_count).toBe(0);
       expect(client._http.get).toHaveBeenNthCalledWith(
         1,
         `api/job/detail/${JOB_ID}`,
@@ -144,65 +158,71 @@ describe("rest: jobs", () => {
 
       const resp = await jobs.get(JOB_ID, options);
 
-      // @ts-expect-error the full record has no failedFilesCount, so reading it must need a check first
-      expect(resp.failedFilesCount).toBeUndefined();
+      // @ts-expect-error the full record has no failed_files_count, so reading it must need a check first
+      expect(resp.failed_files_count).toBeUndefined();
       expect("files" in resp).toBe(true);
     });
 
-    it("sends view=full and returns the camelCased full record", async () => {
+    it("types a full request as the full record", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: fullData() });
+
+      const resp: JobFull = await jobs.get(JOB_ID, { view: "full" });
+
+      expect(resp.company_id).toBe("c1");
+    });
+
+    it("sends view=full and returns the full record as received", async () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, { data: fullData() });
 
       const resp = await jobs.get(JOB_ID, { view: "full" });
 
-      expect(resp.correlationId).toBe("order-42");
+      expect(resp.correlation_id).toBe("order-42");
+      // The metadata stays the JSON text the API sends.
       expect(resp.metadata).toBe('{\r\n  "source": "x"\r\n}');
-      expect(resp.files?.[0].isProcessingUnit).toBe(true);
-      expect(resp.files?.[0].groupRole).toBe("standalone");
-      expect(resp.files?.[0].tagName).toBe("INVOICE");
+      expect(resp.priority).toBe("Normal");
+      expect(resp.files?.[0].is_processing_unit).toBe(true);
+      expect(resp.files?.[0].group_role).toBe("standalone");
+      expect(resp.files?.[0].tag_name).toBe("INVOICE");
       expect(client._http.get).toHaveBeenCalledWith(
         `api/job/detail/${JOB_ID}`,
         { params: { view: "full" } }
       );
     });
 
-    it("reads unclassified files before they have a tag name", async () => {
+    it("reads files that have no tag name yet as an empty string", async () => {
       const { client, jobs } = setup();
       const { files, ...job } = fullData();
-      const { tag_name, ...file } = files[0];
       client._http.get = mockRequest(client, {
         data: {
           ...job,
           stage: "in_progress",
-          finished_files: 0,
-          files: [{ ...file, status: "classifying", is_result_ready: false }],
+          files: [
+            {
+              ...files[0],
+              tag_name: "",
+              status: "classifying",
+              is_result_ready: false,
+            },
+          ],
         },
       });
+
       const detail = await jobs.get(JOB_ID, { view: "full" });
-      const unassignedTag: JobFile["tagName"] = undefined;
+
       expect(detail.files?.[0].status).toBe("classifying");
-      expect(detail.files?.[0].tagName).toBe(unassignedTag);
+      expect(detail.files?.[0].tag_name).toBe("");
     });
 
-    it("does not return a legacy detail as a summary when the server ignores view", async () => {
+    it("does not return a full detail as a summary when the server ignores view", async () => {
       const { client, jobs } = setup();
-      const { files, ...job } = fullData();
-      const { group_role, is_processing_unit, is_result_ready, ...file } =
-        files[0];
-      client._http.get = mockRequest(client, {
-        data: { ...job, files: [file] },
-      });
+      client._http.get = mockRequest(client, { data: fullData() });
 
       await expect(jobs.get(JOB_ID)).rejects.toThrow(/view: "full"/);
       await expect(jobs.get(JOB_ID, { view: "summary" })).rejects.toThrow(
         /view: "full"/
       );
-      const detail = await jobs.get(JOB_ID, { view: "full" });
-      expect(detail.priority.toLowerCase()).toBe("normal");
-      expect(detail.files?.[0].fileName).toBe("a.pdf");
-      expect(detail.files?.[0].groupRole).toBeUndefined();
-      expect(detail.files?.[0].isProcessingUnit).toBeUndefined();
-      expect(detail.files?.[0].isResultReady).toBeUndefined();
     });
 
     it.each([
@@ -233,18 +253,6 @@ describe("rest: jobs", () => {
       );
     });
 
-    it("reads both detail views when no correlation ID was assigned", async () => {
-      const { client, jobs } = setup();
-      const { correlation_id: _summaryId, ...summary } = summaryData();
-      const { correlation_id: _fullId, ...full } = fullData();
-      client._http.get = mockRequest(client, { data: summary });
-      expect((await jobs.get(JOB_ID)).correlationId).toBeUndefined();
-      client._http.get = mockRequest(client, { data: full });
-      expect(
-        (await jobs.get(JOB_ID, { view: "full" })).correlationId
-      ).toBeUndefined();
-    });
-
     it("rejects the original detail schema rather than inventing missing fields", async () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, {
@@ -265,11 +273,11 @@ describe("rest: jobs", () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, { data: summaryData() });
       await expect(jobs.get(JOB_ID, { view: "full" })).rejects.toThrow(
-        /full job record/
+        "This server did not return a full job record."
       );
     });
 
-    it("rejects a detail without restart counters even if it has a correlation ID", async () => {
+    it("rejects a detail without restart counters", async () => {
       const { client, jobs } = setup();
       const { redownload_restart_count, ...older } = fullData();
       client._http.get = mockRequest(client, { data: older });
@@ -278,31 +286,47 @@ describe("rest: jobs", () => {
       );
     });
 
+    it("rejects a detail without a total file count", async () => {
+      const { client, jobs } = setup();
+      const { total_file_count, ...older } = fullData();
+      client._http.get = mockRequest(client, { data: older });
+      await expect(jobs.get(JOB_ID, { view: "full" })).rejects.toThrow(
+        /supported full job record/
+      );
+    });
+
+    it.each([{ failed_files_count: undefined }, { priority: 2 }])(
+      "rejects a summary an older server shaped differently",
+      async (fields) => {
+        const { client, jobs } = setup();
+        client._http.get = mockRequest(client, {
+          data: { ...summaryData(), ...fields },
+        });
+        await expect(jobs.get(JOB_ID)).rejects.toThrow(
+          "This server did not return a supported job summary."
+        );
+      }
+    );
+
     it("joins exclude given as an array", async () => {
       const { client, jobs } = setup();
-      const { files, metadata, ...data } = fullData();
-      client._http.get = mockRequest(client, { data });
+      client._http.get = mockRequest(client, { data: fullData() });
 
-      const detail = await jobs.get(JOB_ID, {
-        view: "full",
-        exclude: ["files", "metadata"],
-      });
+      await jobs.get(JOB_ID, { view: "full", exclude: ["files", "metadata"] });
 
-      expect(detail).not.toHaveProperty("metadata");
-      expect(detail).not.toHaveProperty("files");
       expect(client._http.get).toHaveBeenCalledWith(
         `api/job/detail/${JOB_ID}`,
         { params: { view: "full", exclude: "files,metadata" } }
       );
     });
 
-    it("trims a comma-separated exclude string and drops empty parts", async () => {
+    it("sends the names of the answer's fields as the tokens the API reads", async () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, { data: fullData() });
 
       await jobs.get(JOB_ID, {
         view: "full",
-        exclude: " fileUrls , ,errorMessages,",
+        exclude: ["file_urls", "error_messages"],
       });
 
       expect(client._http.get).toHaveBeenCalledWith(
@@ -311,49 +335,100 @@ describe("rest: jobs", () => {
       );
     });
 
-    it("URL-encodes the id", async () => {
+    it("translates in any case and passes other tokens through", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: fullData() });
+
+      await jobs.get(JOB_ID, {
+        view: "full",
+        exclude: " File_URLS , ,fileUrls,errorMessages,Unknown,",
+      });
+
+      expect(client._http.get).toHaveBeenCalledWith(
+        `api/job/detail/${JOB_ID}`,
+        {
+          params: {
+            view: "full",
+            exclude: "fileUrls,fileUrls,errorMessages,Unknown",
+          },
+        }
+      );
+    });
+
+    it("sends no exclude for an empty list or string", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: fullData() });
+
+      await jobs.get(JOB_ID, { view: "full", exclude: [] });
+      await jobs.get(JOB_ID, { view: "full", exclude: "" });
+
+      expect(client._http.get).toHaveBeenNthCalledWith(
+        1,
+        `api/job/detail/${JOB_ID}`,
+        { params: { view: "full" } }
+      );
+      expect(client._http.get).toHaveBeenNthCalledWith(
+        2,
+        `api/job/detail/${JOB_ID}`,
+        { params: { view: "full" } }
+      );
+    });
+
+    it("reads a full record whose collections were excluded", async () => {
+      const { client, jobs } = setup();
+      const { files, file_urls, error_messages, ...data } = fullData();
+      client._http.get = mockRequest(client, {
+        data: { ...data, metadata: "" },
+      });
+
+      const detail = await jobs.get(JOB_ID, {
+        view: "full",
+        exclude: ["files", "metadata", "file_urls", "error_messages"],
+      });
+
+      expect(detail.metadata).toBe("");
+      expect(detail.files).toBeUndefined();
+      expect(detail.file_urls).toBeUndefined();
+    });
+
+    it.each(weirdIds)("URL-encodes the id %p", async (id) => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, { data: summaryData() });
 
-      await jobs.get("a/b c?d");
+      await jobs.get(id);
 
       expect((client._http.get as jest.Mock).mock.calls[0][0]).toBe(
-        "api/job/detail/a%2Fb%20c%3Fd"
+        `api/job/detail/${encodeURIComponent(id)}`
       );
     });
   });
 
   describe("getAll", () => {
-    it("returns the page envelope and sends both spellings of paging", async () => {
+    const envelope = (items: unknown[] = [summaryData()]) => ({
+      items,
+      page: 2,
+      page_size: 25,
+      total: 60,
+      has_more: true,
+    });
+
+    it("returns the page envelope as received and sends both spellings of paging", async () => {
       const { client, jobs } = setup();
-      client._http.get = mockRequest(client, {
-        data: {
-          items: [summaryData()],
-          page: 2,
-          page_size: 10,
-          total: 11,
-          has_more: false,
-        },
-      });
+      const answer = envelope();
+      client._http.get = mockRequest(client, { data: answer });
 
-      const resp = await jobs.getAll({ page: 2, pageSize: 10 });
+      const page = await jobs.getAll({ page: 2, page_size: 25 });
 
-      expect(resp.items).toHaveLength(1);
-      expect(resp.items[0].id).toBe(JOB_ID);
-      expect(resp.page).toBe(2);
-      expect(resp.pageSize).toBe(10);
-      expect(resp.total).toBe(11);
-      expect(resp.hasMore).toBe(false);
+      expect(page).toBe(answer);
+      expect(page.has_more).toBe(true);
       expect(client._http.get).toHaveBeenCalledWith("api/job/all", {
-        params: { page: 2, currentPage: 2, page_size: 10, pageSize: 10 },
+        params: { page: 2, currentPage: 2, page_size: 25, pageSize: 25 },
       });
     });
 
     it("sends no parameters when called without options", async () => {
       const { client, jobs } = setup();
-      client._http.get = mockRequest(client, {
-        data: { items: [], page: 1, page_size: 10, total: 0, has_more: false },
-      });
+      client._http.get = mockRequest(client, { data: envelope([]) });
 
       await jobs.getAll();
 
@@ -362,31 +437,121 @@ describe("rest: jobs", () => {
       });
     });
 
-    it("formats a Date as its UTC calendar date and passes filters", async () => {
+    it("sends only the page, or only the page size, when only one is given", async () => {
       const { client, jobs } = setup();
-      client._http.get = mockRequest(client, {
-        data: { items: [], page: 1, page_size: 10, total: 0, has_more: false },
+      client._http.get = mockRequest(client, { data: envelope() });
+
+      await jobs.getAll({ page: 3 });
+      await jobs.getAll({ page_size: 50 });
+
+      expect(client._http.get).toHaveBeenNthCalledWith(1, "api/job/all", {
+        params: { page: 3, currentPage: 3 },
       });
+      expect(client._http.get).toHaveBeenNthCalledWith(2, "api/job/all", {
+        params: { page_size: 50, pageSize: 50 },
+      });
+    });
+
+    it("sends each filter under the name the API binds", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: envelope() });
+      const cases: [ListJobsOptions, Record<string, unknown>][] = [
+        [{ sort_direction: "ASC" }, { sortDirection: "ASC" }],
+        [{ start_date: "2026-11-01" }, { startDate: "2026-11-01" }],
+        [{ end_date: "2026-11-30" }, { endDate: "2026-11-30" }],
+        [{ correlation_id: "erp:1" }, { correlation_id: "erp:1" }],
+        [{ channel: "api" }, { channel: "api" }],
+        [{ view: "summary" }, { view: "summary" }],
+      ];
+
+      for (const [options] of cases) await jobs.getAll(options);
+
+      cases.forEach(([, params], n) =>
+        expect(client._http.get).toHaveBeenNthCalledWith(n + 1, "api/job/all", {
+          params,
+        })
+      );
+    });
+
+    it("combines every option", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: envelope() });
 
       await jobs.getAll({
-        startDate: new Date("2026-11-01T23:30:00Z"),
-        endDate: "2026-11-25",
-        sortDirection: "ASC",
-        correlationId: "Order-42",
+        page: 1,
+        page_size: 10,
+        sort_direction: "DESC",
+        start_date: "2026-11-01",
+        end_date: "2026-11-30",
+        correlation_id: "erp:1",
         channel: "api",
         view: "full",
       });
 
       expect(client._http.get).toHaveBeenCalledWith("api/job/all", {
         params: {
+          page: 1,
+          currentPage: 1,
+          page_size: 10,
+          pageSize: 10,
+          sortDirection: "DESC",
           startDate: "2026-11-01",
-          endDate: "2026-11-25",
-          sortDirection: "ASC",
-          correlation_id: "Order-42",
+          endDate: "2026-11-30",
+          correlation_id: "erp:1",
           channel: "api",
           view: "full",
         },
       });
+    });
+
+    it("formats a Date as its UTC calendar date", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: envelope() });
+
+      await jobs.getAll({
+        start_date: new Date("2026-11-01T23:30:00Z"),
+        end_date: new Date("2026-11-30T00:10:00Z"),
+      });
+
+      expect(client._http.get).toHaveBeenCalledWith("api/job/all", {
+        params: { startDate: "2026-11-01", endDate: "2026-11-30" },
+      });
+    });
+
+    it("still accepts the version 1 camelCase options, with one warning each", async () => {
+      const { client, jobs } = setup();
+      client._http.get = mockRequest(client, { data: envelope() });
+      const v1 = {
+        page: 2,
+        pageSize: 25,
+        sortDirection: "ASC",
+        startDate: "2026-11-01",
+        endDate: "2026-11-30",
+        correlationId: "erp:1",
+        channel: "api",
+      } as unknown as ListJobsOptions;
+
+      await jobs.getAll(v1);
+      await jobs.getAll(v1);
+
+      expect(client._http.get).toHaveBeenCalledWith("api/job/all", {
+        params: {
+          page: 2,
+          currentPage: 2,
+          page_size: 25,
+          pageSize: 25,
+          sortDirection: "ASC",
+          startDate: "2026-11-01",
+          endDate: "2026-11-30",
+          correlation_id: "erp:1",
+          channel: "api",
+        },
+      });
+      const messages = warn.mock.calls.map((call) => call[0]);
+      expect(messages).toHaveLength(5);
+      expect(messages).toContain(
+        'jobs.getAll: the option "pageSize" is deprecated and will stop working in version 3. Use "page_size".'
+      );
     });
 
     it("converts the old { result, total, is_empty } shape", async () => {
@@ -395,14 +560,14 @@ describe("rest: jobs", () => {
         data: { result: [summaryData()], total: 25, is_empty: false },
       });
 
-      const resp = await jobs.getAll({ page: 2, pageSize: 10 });
+      const resp = await jobs.getAll({ page: 2, page_size: 10 });
 
       expect(resp).toEqual({
         items: [expect.objectContaining({ id: JOB_ID })],
         page: 2,
-        pageSize: 10,
+        page_size: 10,
         total: 25,
-        hasMore: true,
+        has_more: true,
       });
     });
 
@@ -416,19 +581,6 @@ describe("rest: jobs", () => {
       expect(client._http.get).toHaveBeenCalledTimes(1);
     });
 
-    it("reads a legacy summary list with no correlation ID", async () => {
-      const { client, jobs } = setup();
-      const { correlation_id, ...withoutId } = summaryData();
-      client._http.get = mockRequest(client, {
-        data: { result: [summaryData(), withoutId], total: 2, is_empty: false },
-      });
-      const page = await jobs.getAll();
-      expect(page.items.map((job) => job.correlationId)).toEqual([
-        "",
-        undefined,
-      ]);
-    });
-
     it.each([{ failed_files_count: undefined }, { priority: 2 }])(
       "does not expose an incompatible legacy summary as a typed list item",
       async (fields) => {
@@ -440,16 +592,9 @@ describe("rest: jobs", () => {
       }
     );
 
-    it("returns full items when the server supports full list views", async () => {
+    it("returns full items as received when the server supports full list views", async () => {
       const { client, jobs } = setup();
-      const {
-        files,
-        file_urls,
-        error_messages,
-        last_canceled_by,
-        correlation_id,
-        ...listItem
-      } = fullData();
+      const { files, file_urls, error_messages, ...listItem } = fullData();
       client._http.get = mockRequest(client, {
         data: {
           items: [listItem],
@@ -461,10 +606,10 @@ describe("rest: jobs", () => {
       });
 
       const page = await jobs.getAll({ view: "full" });
-      expect(page.items[0].companyId).toBe("c1");
+
+      expect(page.items[0].company_id).toBe("c1");
       expect(page.items[0].files).toBeUndefined();
-      expect(page.items[0].lastCanceledBy).toBeUndefined();
-      expect(page.items[0].correlationId).toBeUndefined();
+      expect(page.items[0].last_canceled_by).toBe("");
       expect(page.items[0].metadata).toBe(listItem.metadata);
     });
 
@@ -479,9 +624,9 @@ describe("rest: jobs", () => {
       expect(resp).toEqual({
         items: [],
         page: 1,
-        pageSize: 10,
+        page_size: 10,
         total: 0,
-        hasMore: false,
+        has_more: false,
       });
     });
 
@@ -493,11 +638,11 @@ describe("rest: jobs", () => {
           data: { result: [summaryData(), summaryData()] },
         });
 
-        const resp = await jobs.getAll({ page, pageSize: 10 });
+        const resp = await jobs.getAll({ page, page_size: 10 });
 
         expect(resp.items).toHaveLength(2);
         expect(resp.total).toBe((page - 1) * 10 + 2);
-        expect(resp.hasMore).toBe(false);
+        expect(resp.has_more).toBe(false);
       }
     );
 
@@ -511,14 +656,14 @@ describe("rest: jobs", () => {
         client._http.get = mockRequest(client, {
           data: { result: Array.from({ length: count }, summaryData) },
         });
-        await expect(jobs.getAll({ page, pageSize: 10 })).rejects.toThrow(
+        await expect(jobs.getAll({ page, page_size: 10 })).rejects.toThrow(
           /total/
         );
       }
     );
   });
 
-  describe("actions", () => {
+  describe("cancel, restart and checkSources", () => {
     it("cancels a job", async () => {
       const { client, jobs } = setup();
       client._http.post = mockRequest(client, { data: { canceled: true } });
@@ -551,7 +696,7 @@ describe("rest: jobs", () => {
       const { client, jobs } = setup();
       client._http.post = mockRequest(client, { data: { restarted: true } });
 
-      await jobs.restart(JOB_ID, { redownloadRemoteFiles: true });
+      await jobs.restart(JOB_ID, { redownload_remote_files: true });
 
       expect(client._http.post).toHaveBeenCalledWith(
         "api/job/restart",
@@ -560,18 +705,34 @@ describe("rest: jobs", () => {
       );
     });
 
+    it("still accepts the version 1 redownloadRemoteFiles, with a warning", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { restarted: true } });
+
+      await jobs.restart(JOB_ID, {
+        redownloadRemoteFiles: true,
+      } as unknown as RestartJobOptions);
+
+      expect(client._http.post).toHaveBeenCalledWith(
+        "api/job/restart",
+        undefined,
+        { params: { jobId: JOB_ID, redownloadRemoteFiles: true } }
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain(
+        'jobs.restart: the option "redownloadRemoteFiles" is deprecated'
+      );
+    });
+
     it("checks the sources of a job", async () => {
       const { client, jobs } = setup();
       client._http.post = mockRequest(client, {
-        data: { available: false, unavailable_urls: ["https://x/y.pdf"] },
+        data: { available: false, unavailable_urls: ["https://x/a.pdf"] },
       });
 
       const resp = await jobs.checkSources(JOB_ID);
 
-      expect(resp).toEqual({
-        available: false,
-        unavailableUrls: ["https://x/y.pdf"],
-      });
+      expect(resp.unavailable_urls).toEqual(["https://x/a.pdf"]);
       expect(client._http.post).toHaveBeenCalledWith(
         "api/job/check-sources",
         undefined,
@@ -580,16 +741,89 @@ describe("rest: jobs", () => {
     });
   });
 
-  describe("blank ids", () => {
+  describe("bulkFileOperation", () => {
+    it("re-extracts files and returns the per-file results (200)", async () => {
+      const { client, jobs } = setup();
+      const answer = {
+        results: [
+          { id: "f1", outcome: "done", reason: "" },
+          {
+            id: "f2",
+            outcome: "skipped",
+            reason: "File does not belong to this job.",
+          },
+        ],
+      };
+      client._http.post = mockRequest(client, { data: answer });
+
+      const resp = await jobs.bulkFileOperation(JOB_ID, {
+        op: "reextract",
+        file_ids: ["f1", "f2"],
+        request_review: true,
+      });
+
+      expect(resp).toBe(answer);
+      expect("operation_id" in resp).toBe(false);
+      const done = resp as BulkFileOperationDone;
+      expect(done.results[1].outcome).toBe("skipped");
+      expect(client._http.post).toHaveBeenCalledWith(
+        "api/job/bulk-file-operation",
+        { op: "reextract", file_ids: ["f1", "f2"], request_review: true },
+        { params: { jobId: JOB_ID } }
+      );
+    });
+
+    it("returns the background shape (202) as received", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, {
+        data: { operation_id: "op1", accepted: 2, results: [] },
+      });
+
+      const resp = await jobs.bulkFileOperation(JOB_ID, {
+        op: "reprocess",
+        file_ids: ["f1", "f2"],
+      });
+
+      expect("operation_id" in resp).toBe(true);
+      const accepted = resp as BulkFileOperationAccepted;
+      expect(accepted.accepted).toBe(2);
+      expect(client._http.post).toHaveBeenCalledWith(
+        "api/job/bulk-file-operation",
+        { op: "reprocess", file_ids: ["f1", "f2"] },
+        { params: { jobId: JOB_ID } }
+      );
+    });
+
+    it("sends only the operation when no files are named", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { results: [] } });
+
+      await jobs.bulkFileOperation(JOB_ID, { op: "reextract" });
+
+      expect(client._http.post).toHaveBeenCalledWith(
+        "api/job/bulk-file-operation",
+        { op: "reextract" },
+        { params: { jobId: JOB_ID } }
+      );
+    });
+  });
+
+  describe("ids", () => {
+    const calls = (jobs: Jobs, id: string) => [
+      () => jobs.get(id),
+      () => jobs.cancel(id),
+      () => jobs.restart(id),
+      () => jobs.checkSources(id),
+      () => jobs.bulkFileOperation(id, { op: "reextract" }),
+    ];
+
     it.each(["", "   "])("throws without a request for %p", async (id) => {
       const { client, jobs } = setup();
       client._http.get = jest.fn();
       client._http.post = jest.fn();
 
-      await expect(jobs.get(id)).rejects.toThrow("jobId is required.");
-      await expect(jobs.cancel(id)).rejects.toThrow("jobId is required.");
-      await expect(jobs.restart(id)).rejects.toThrow("jobId is required.");
-      await expect(jobs.checkSources(id)).rejects.toThrow("jobId is required.");
+      for (const call of calls(jobs, id))
+        await expect(call()).rejects.toThrow("jobId is required.");
       await expect(jobs.get(undefined as any)).rejects.toThrow(
         "jobId is required."
       );
@@ -604,12 +838,28 @@ describe("rest: jobs", () => {
         client._http.get = jest.fn();
         client._http.post = jest.fn();
 
-        await expect(jobs.get(id)).rejects.toThrow("jobId is not a valid id.");
-        await expect(jobs.cancel(id)).rejects.toThrow(
-          "jobId is not a valid id."
-        );
+        for (const call of calls(jobs, id))
+          await expect(call()).rejects.toThrow("jobId is not a valid id.");
         expect(client._http.get).not.toHaveBeenCalled();
         expect(client._http.post).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(weirdIds)(
+      "hands %p to the HTTP client as a query value, which encodes it",
+      async (id) => {
+        const { client, jobs } = setup();
+        client._http.post = mockRequest(client, { data: {} });
+
+        await jobs.cancel(id);
+        await jobs.restart(id);
+        await jobs.checkSources(id);
+        await jobs.bulkFileOperation(id, { op: "reextract" });
+
+        for (const call of (client._http.post as jest.Mock).mock.calls) {
+          expect(call[0]).not.toContain(id);
+          expect(call[call.length - 1].params.jobId).toBe(id);
+        }
       }
     );
   });
@@ -621,71 +871,151 @@ describe("rest: jobs", () => {
       const { client, jobs } = setup();
       client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
 
-      await jobs.create({ sessionId: "s1", priority });
+      await jobs.create({ session_id: "s1", priority });
       expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
         session_id: "s1",
         priority,
       });
     });
 
-    it("restricts creation priorities but accepts future response values", () => {
+    it("restricts creation priorities to the four the API reads", () => {
       type Input = NonNullable<CreateJob["priority"]>;
       const onlyKnownInputs: Input extends (typeof priorities)[number]
         ? true
         : false = true;
-      const summary: JobSummary["priority"] = "expedited";
-      const full: JobFull["priority"] = "Expedited";
       expect(onlyKnownInputs).toBe(true);
-      expect([summary, full]).toEqual(["expedited", "Expedited"]);
     });
 
-    it("preserves caller-defined keys in per-file metadata", async () => {
+    it("creates a job and returns the answer as received", async () => {
       const { client, jobs } = setup();
-      client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
-      const metadata = [{ orderId: "42", vendor: { VendorCode: "A" } }];
+      const answer = { job_id: JOB_ID, correlation_id: "" };
+      client._http.post = mockRequest(client, { data: answer });
 
-      await jobs.create({ sessionId: "s1", metadata });
+      const resp = await jobs.create({ session_id: "s1" });
+
+      expect(resp).toBe(answer);
       expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
         session_id: "s1",
-        metadata,
       });
     });
 
-    it("should create job", async () => {
-      const { client, jobs } = setup();
-      client._http.post = mockRequest(client, {
-        data: { job_id: "56d3dfc5-79f3-44f9-8a45-d3b6d9b73937" },
-      });
-
-      const resp = await jobs.create({
-        sessionId: "56d3dfc5-79f3-44f9-8a45-d3b6d9b73937",
-      });
-
-      expect(resp).toEqual({ jobId: "56d3dfc5-79f3-44f9-8a45-d3b6d9b73937" });
-      expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
-        session_id: "56d3dfc5-79f3-44f9-8a45-d3b6d9b73937",
-      });
-    });
-
-    it("sends correlation_id, password and priority and returns correlationId", async () => {
+    it("sends every option under its API name", async () => {
       const { client, jobs } = setup();
       client._http.post = mockRequest(client, {
         data: { job_id: "j1", correlation_id: "order-42" },
       });
-
-      const resp = await jobs.create({
-        sessionId: "s1",
-        correlationId: "order-42",
-        password: "secret",
-        priority: "high",
-      });
-
-      expect(resp).toEqual({ jobId: "j1", correlationId: "order-42" });
-      expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
+      const body: CreateJob = {
         session_id: "s1",
+        propagate_metadata: true,
+        merge: false,
+        decompose: true,
+        metadata: { a: 1 },
+        channel: "erp",
+        parent_file_prefix: "inbox",
+        page_rotation: 90,
         correlation_id: "order-42",
         password: "secret",
         priority: "high",
+      };
+
+      const resp = await jobs.create(body);
+
+      expect(resp.correlation_id).toBe("order-42");
+      expect(client._http.post).toHaveBeenCalledWith("api/job/create", body);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("sends the keys of a caller's metadata exactly as given", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
+      const metadata = [
+        {
+          orderId: "42",
+          vendor: { VendorCode: "A" },
+          "po-no": 1,
+          invoice_id: 2,
+        },
+      ];
+
+      await jobs.create({ session_id: "s1", metadata });
+
+      const sent = (client._http.post as jest.Mock).mock.calls[0][1];
+      expect(sent.metadata).toBe(metadata);
+      expect(Object.keys(sent.metadata[0])).toEqual([
+        "orderId",
+        "vendor",
+        "po-no",
+        "invoice_id",
+      ]);
+    });
+
+    it("leaves metadata out when there is none", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
+
+      await jobs.create({ session_id: "s1", metadata: undefined });
+
+      expect(
+        (client._http.post as jest.Mock).mock.calls[0][1]
+      ).not.toHaveProperty("metadata");
+    });
+
+    it("still accepts every version 1 camelCase spelling, with a warning each", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
+      const metadata = { orderId: "42" };
+      const v1 = {
+        sessionId: "s1",
+        propagateMetadata: true,
+        parentFilePrefix: "inbox",
+        pageRotation: 90,
+        correlationId: "order-42",
+        container: "c",
+        fileName: "a.pdf",
+        fileNames: ["a.pdf", "b.pdf"],
+        merge: true,
+        metadata,
+      } as unknown as CreateJob;
+
+      await jobs.create(v1);
+
+      expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
+        session_id: "s1",
+        propagate_metadata: true,
+        parent_file_prefix: "inbox",
+        page_rotation: 90,
+        correlation_id: "order-42",
+        container: "c",
+        file_name: "a.pdf",
+        file_names: ["a.pdf", "b.pdf"],
+        merge: true,
+        metadata,
+      });
+      const names = warn.mock.calls.map((call) => call[0]);
+      for (const alias of [
+        "sessionId",
+        "propagateMetadata",
+        "parentFilePrefix",
+        "pageRotation",
+        "correlationId",
+        "fileName",
+        "fileNames",
+      ])
+        expect(names.some((m: string) => m.includes(`"${alias}"`))).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(7);
+    });
+
+    it("prefers the API name when both spellings are given", async () => {
+      const { client, jobs } = setup();
+      client._http.post = mockRequest(client, { data: { job_id: JOB_ID } });
+
+      await jobs.create({
+        session_id: "new",
+        sessionId: "old",
+      } as unknown as CreateJob);
+
+      expect(client._http.post).toHaveBeenCalledWith("api/job/create", {
+        session_id: "new",
       });
     });
   });
