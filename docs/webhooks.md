@@ -45,7 +45,7 @@ Your endpoint must answer within 15 seconds with a 2xx status, sending the chall
 
 | Function | What it does |
 | --- | --- |
-| `isUrlVerification(body)` | Type guard. `true` when `body` is an object with `type` equal to `url_verification` and a text `challenge`. |
+| `isUrlVerification(body)` | Type guard. Requires `type` to equal `url_verification` and both `challenge` and `token` to be strings. This checks the body’s shape, not the sender’s identity. |
 | `urlVerificationResponse(body)` | Returns `{ challenge }`, the object to send back as JSON. |
 
 A complete minimal receiver, with only Node's `http` module:
@@ -56,7 +56,6 @@ import {
   isUrlVerification,
   urlVerificationResponse,
 } from "@tagshelf/alfred";
-import type { WebhookDelivery } from "@tagshelf/alfred";
 
 // Part of the URL you registered. Keep it secret.
 const SECRET_PATH = "/alfred/replace-with-a-long-random-string";
@@ -84,10 +83,17 @@ const server = createServer((request, response) => {
       return;
     }
 
+    if (body === null || typeof body !== "object" ||
+        !("event_id" in body) || typeof body.event_id !== "string" ||
+        !("event" in body) || body.event === null || typeof body.event !== "object" ||
+        !("event_name" in body.event) || typeof body.event.event_name !== "string") {
+      response.writeHead(400).end();
+      return;
+    }
+
     // Answer at once, then work on the event.
     response.writeHead(200).end();
-    const delivery = body as WebhookDelivery;
-    console.log(delivery.event_id, delivery.event.event_name);
+    console.log(body.event_id, body.event.event_name);
   });
 });
 

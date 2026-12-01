@@ -19,10 +19,14 @@ describe("webhooks", () => {
       expect(isUrlVerification(challenge)).toBe(true);
     });
 
-    it("accepts a check that has no token", () => {
+    it("rejects a check that has no token", () => {
       expect(
         isUrlVerification({ type: "url_verification", challenge: "c" })
-      ).toBe(true);
+      ).toBe(false);
+    });
+
+    it.each([null, 123, {}])("rejects a non-string token: %p", (token) => {
+      expect(isUrlVerification({ ...challenge, token })).toBe(false);
     });
 
     it("rejects a delivery and other bodies", () => {
@@ -34,11 +38,11 @@ describe("webhooks", () => {
       };
 
       expect(isUrlVerification(delivery)).toBe(false);
-      expect(isUrlVerification({ type: "other", challenge: "c" })).toBe(false);
-      expect(isUrlVerification({ type: "url_verification" })).toBe(false);
-      expect(
-        isUrlVerification({ type: "url_verification", challenge: 5 })
-      ).toBe(false);
+      expect(isUrlVerification({ ...challenge, type: "other" })).toBe(false);
+      expect(isUrlVerification({ type: challenge.type, token: "t" })).toBe(
+        false
+      );
+      expect(isUrlVerification({ ...challenge, challenge: 5 })).toBe(false);
       expect(isUrlVerification(null)).toBe(false);
       expect(isUrlVerification(undefined)).toBe(false);
       expect(isUrlVerification("url_verification")).toBe(false);

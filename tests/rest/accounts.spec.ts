@@ -163,7 +163,7 @@ describe("rest: account", () => {
       const result = await new Account(client).cloudInfo();
 
       expect(result).toBe(answer);
-      expect(JSON.parse(result.metadata_templates as string)).toEqual([
+      expect(JSON.parse(result?.metadata_templates ?? "[]")).toEqual([
         { name: "invoice" },
       ]);
       expect(client._http.get).toHaveBeenCalledWith("/api/company/cloudinfo");
@@ -180,7 +180,23 @@ describe("rest: account", () => {
 
       const result = await new Account(client).cloudInfo();
 
-      expect(result.web_hook_url).toBe("https://hooks.example.com/alfred");
+      expect(result?.web_hook_url).toBe("https://hooks.example.com/alfred");
+    });
+
+    it("returns null to an administrator when no settings exist", async () => {
+      const client = new AlfredClient(config, auth);
+      const answer: Awaited<ReturnType<Account["cloudInfo"]>> = null;
+      client._http.get = mockRequest(client, { data: answer });
+
+      await expect(new Account(client).cloudInfo()).resolves.toBeNull();
+    });
+
+    it("preserves an empty settings object for a workspace caller", async () => {
+      const client = new AlfredClient(config, auth);
+      const answer = {};
+      client._http.get = mockRequest(client, { data: answer });
+
+      await expect(new Account(client).cloudInfo()).resolves.toBe(answer);
     });
   });
 });

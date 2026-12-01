@@ -97,8 +97,8 @@ export class Accounts {
    * @throws {AuthenticationError} When the credentials are not accepted.
    * @throws {HTTPError} When Alfred answers with another error status.
    */
-  async cloudInfo(): Promise<CloudInfoResult> {
-    const resp = await this.client._http.get<CloudInfoResult>(
+  async cloudInfo(): Promise<CloudInfoResult | null> {
+    const resp = await this.client._http.get<CloudInfoResult | null>(
       "/api/company/cloudinfo"
     );
     return resp.data;

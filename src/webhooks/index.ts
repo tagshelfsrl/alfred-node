@@ -48,7 +48,7 @@ export type WebhookUrlVerification = {
  * is registered.
  * @param body - The parsed JSON body of the request.
  * @returns `true` when the body is an object with `type` equal to
- * `url_verification` and a text `challenge`.
+ * `url_verification` and both `challenge` and `token` are strings.
  */
 export const isUrlVerification = (
   body: unknown
@@ -56,7 +56,8 @@ export const isUrlVerification = (
   body !== null &&
   typeof body === "object" &&
   (body as Record<string, unknown>).type === "url_verification" &&
-  typeof (body as Record<string, unknown>).challenge === "string";
+  typeof (body as Record<string, unknown>).challenge === "string" &&
+  typeof (body as Record<string, unknown>).token === "string";
 
 /**
  * Builds the answer to the registration check: the object to send back as

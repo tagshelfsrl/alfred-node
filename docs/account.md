@@ -173,8 +173,8 @@ New in version 2: this method did not exist in version 1.
 
 What you get depends on who you are:
 
-- An API key, or a person who is not a platform administrator, gets two fields, listed below.
-- A platform administrator gets every setting of the workspace except the storage account key. Those settings are many, they change with Alfred's releases, and this library does not list them: they are typed as `unknown`, and you read them by name.
+- An API key, or a person who is not a platform administrator, gets an object with the fields listed below. When the workspace has no settings, the object can be empty.
+- A platform administrator gets `null` when the workspace has no settings. Otherwise they get all settings except the storage account key. Additional settings are typed as `unknown`.
 
 | Field | Type | Always present | Meaning |
 | --- | --- | --- | --- |
@@ -184,7 +184,7 @@ What you get depends on who you are:
 ```ts
 const info = await client.accounts.cloudInfo();
 
-const templates: unknown[] = info.metadata_templates
+const templates: unknown[] = info?.metadata_templates
   ? JSON.parse(info.metadata_templates)
   : [];
 console.log(`${templates.length} metadata templates`);
