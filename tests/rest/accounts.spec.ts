@@ -129,6 +129,26 @@ describe("rest: account", () => {
         url: "http://not-https",
       });
     });
+
+    it.each([
+      ["no body, as Alfred before 1.131.0 answers a URL it did not save", ""],
+      ["nothing at all", undefined],
+      ["an object without an id", {}],
+      ["an empty id", { id: "" }],
+      ["an id that is not text", { id: 7 }],
+    ])(
+      "does not report a registration when the answer is %s",
+      async (_label, data) => {
+        const client = new AlfredClient(config, auth);
+        client._http.post = mockRequest(client, { status: 204, data });
+
+        await expect(
+          new Account(client).registerWebhook("https://hooks.example.com/a")
+        ).rejects.toThrow(
+          "Alfred did not confirm that the webhook URL was saved."
+        );
+      }
+    );
   });
 
   describe("cloudInfo", () => {

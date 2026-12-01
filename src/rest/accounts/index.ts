@@ -69,15 +69,22 @@ export class Accounts {
    * @throws {PermissionError} When a signed-in person lacks the Developer role (403).
    * @throws {ConflictError} When another workspace holds the URL, or this workspace cannot hold one (409).
    * @throws {ServerError} When Alfred could not save the URL; nothing is wrong with the request (500).
+   * @throws {Error} When Alfred answers with success but does not name the workspace: Alfred before
+   * 1.131.0 answers a URL it did not save that way, so the answer is not taken as a registration.
    */
   async registerWebhook(url: string): Promise<RegisterWebhookResult> {
     if (typeof url !== "string" || url.trim() === "")
       throw new Error("url is required.");
-    const resp = await this.client._http.post<RegisterWebhookResult>(
-      "/api/account/webhook",
-      { url }
-    );
-    return resp.data;
+    const resp = await this.client._http.post<
+      RegisterWebhookResult | undefined
+    >("/api/account/webhook", { url });
+    const result = resp.data;
+    // Alfred before 1.131.0 answers 204 with no body when the URL was not saved.
+    if (!result || typeof result.id !== "string" || result.id === "")
+      throw new Error(
+        "Alfred did not confirm that the webhook URL was saved. Check that it is an absolute HTTPS URL and try again."
+      );
+    return result;
   }
 
   /**

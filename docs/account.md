@@ -161,6 +161,8 @@ Errors. Every error Alfred answers itself carries `{ "message": "..." }`, and th
 
 Changed in Alfred 1.131.0 (the API, not this library): a save that did not take used to answer `204 No Content`, a success status, so a caller could believe a webhook was registered when it was not. It now answers 500. The 409 message no longer repeats the URL, which can carry a token.
 
+The library protects you from the older behaviour: when Alfred answers with success but does not name the workspace, `registerWebhook` throws an `Error` saying the URL was not confirmed as saved, instead of returning as if it had been registered.
+
 New in version 2: this method did not exist in version 1.
 
 ## Workspace settings
