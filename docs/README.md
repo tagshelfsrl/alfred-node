@@ -20,6 +20,7 @@ Each page stands on its own: you can land on any of them from a search and use i
 | [account.md](account.md) | `client.accounts`: who your credentials belong to, ping, health status, webhook registration and workspace settings. |
 | [realtime.md](realtime.md) | `AlfredRealTimeClient`: subscribe to job and file events instead of polling, the event catalogue, payload fields, reconnection and delivery guarantees. |
 | [webhooks.md](webhooks.md) | Receive events at a URL of your own: the types, the registration check and what a delivery looks like. |
+| [enums.md](enums.md) | Every enum and its values (job stages, file statuses, session status, event names and the rest), how to compare with them and how they are typed. |
 | [errors.md](errors.md) | The error classes, what an error carries, how to handle each case and what is safe to log. |
 | [compatibility.md](compatibility.md) | Supported Node and Alfred versions, dependencies, the vulnerability audit, versioning and TypeScript. |
 | [migrating-to-v2.md](migrating-to-v2.md) | Everything that changed from version 1, area by area, and the order to migrate in. |
@@ -49,9 +50,9 @@ Alfred processes documents as jobs. A job groups one or more files. Alfred gives
 - Every example builds the client the same way:
 
   ```ts
-  import { AlfredClient, Configuration } from "@tagshelf/alfred";
+  import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-  const client = new AlfredClient(Configuration.v1("production"), {
+  const client = new AlfredClient(Configuration.v1(Environment.Production), {
     apiKey: process.env.ALFRED_API_KEY,
   });
   ```
@@ -60,5 +61,5 @@ Alfred processes documents as jobs. A job groups one or more files. Alfred gives
 - Dates are ISO 8601 text in UTC, for example `2026-10-14T13:05:11.12Z`. The library never turns them into `Date` objects. Wrap one in `new Date(text)` where you need a `Date`.
 - Ids (files, jobs, sessions, document types) are UUID text. A method that takes an id refuses a blank one, `.` and `..` before it sends anything.
 - A field with no value is left out of an answer, except text fields, which arrive as an empty string (`""`). Test text for emptiness and other fields for `undefined`. The tables on each page say which fields are always present.
-- A list of values, such as the stages of a job or the statuses of a file, can grow when Alfred adds a value. The types list the values known today and also accept any other text. Handle a value you do not recognise, for example with a `default` branch in a `switch`.
+- A fixed list of values, such as the stages of a job or the statuses of a file, is an enum. Compare with a member (`job.stage === JobStage.Completed`), not with quoted text. The same enums are used by the REST API and by real-time events, and [enums.md](enums.md) lists them all. A list can grow when Alfred adds a value, so these fields also accept any other text. Handle a value you do not recognise, for example with a `default` branch in a `switch`.
 - Where version 1 behaved differently in a way you would notice, a "Changed in version 2" note says so.

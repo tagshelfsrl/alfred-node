@@ -23,13 +23,19 @@ This program uploads a local PDF, processes it as a job, waits for the job and p
 ```ts
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment, JobStage } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 
-const ended = new Set(["completed", "failed", "invalid", "canceled", "expired"]);
+const ended = new Set<string>([
+  JobStage.Completed,
+  JobStage.Failed,
+  JobStage.Invalid,
+  JobStage.Canceled,
+  JobStage.Expired,
+]);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
@@ -55,7 +61,7 @@ async function main() {
     await sleep(5000);
     job = await client.jobs.get(job_id);
   }
-  if (job.stage !== "completed") throw new Error(`Job ${job_id} ended as ${job.stage}.`);
+  if (job.stage !== JobStage.Completed) throw new Error(`Job ${job_id} ended as ${job.stage}.`);
 
   // 3. Read the document type Alfred chose and the values it extracted.
   const file = await client.files.get(file_id);
@@ -76,14 +82,16 @@ main().catch((error) => {
 Polling is the simplest way to wait. To be told when the job ends instead, use the real-time client:
 
 ```ts
-import { AlfredEvent, AlfredRealTimeClient, Configuration } from "@tagshelf/alfred";
+import { AlfredEvent, AlfredRealTimeClient, Configuration, Environment } from "@tagshelf/alfred";
 import type { JobFinishedEvent } from "@tagshelf/alfred";
 
-const realtime = new AlfredRealTimeClient(Configuration.v1("production"), process.env.ALFRED_API_KEY ?? "");
+const realtime = new AlfredRealTimeClient(Configuration.v1(Environment.Production), process.env.ALFRED_API_KEY ?? "");
 realtime.on<JobFinishedEvent>(AlfredEvent.JobFinished, (event) => console.log("finished:", event.job_id));
 ```
 
 [Getting started](docs/getting-started.md) explains each step. [Real-time events](docs/realtime.md) covers the connection, the event catalogue and what delivery guarantees you get.
+
+States and other fixed lists of values are enums, such as `JobStage`, `FileStatus` and `AlfredEvent` above. The REST API and real-time events share them, so `JobStage.Completed` means the same in an answer and in an event. [Enums](docs/enums.md) lists them all.
 
 ## What you can do
 
@@ -128,14 +136,16 @@ See [errors](docs/errors.md) for all classes and what each property carries.
 The third argument sets the timeout and the number of retries. Only reads (`GET`) are retried, after a network error, a timeout or an answer of 429, 502, 503 or 504.
 
 ```ts
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
+
 const client = new AlfredClient(
-  Configuration.v1("production"),
+  Configuration.v1(Environment.Production),
   { apiKey: process.env.ALFRED_API_KEY },
   { timeout: 30000, maxRetries: 3 }
 );
 ```
 
-Use `Configuration.v1("staging")` for the staging environment. See [configuration](docs/configuration.md).
+Use `Configuration.v1(Environment.Staging)` for the staging environment. See [configuration](docs/configuration.md).
 
 ## Upgrading from version 1
 
@@ -163,6 +173,7 @@ Start at the [documentation index](docs/README.md). Every page stands on its own
 | [Account](docs/account.md) | Who am I, ping, status, webhook registration and workspace settings. |
 | [Real-time events](docs/realtime.md) | Subscribe to job and file events; the event catalogue. |
 | [Webhooks](docs/webhooks.md) | Receive events at your own URL and answer the verification check. |
+| [Enums](docs/enums.md) | Every enum and its values: job stages, file statuses, event names and the rest. |
 | [Errors](docs/errors.md) | The error classes and how to handle them. |
 | [Compatibility](docs/compatibility.md) | Supported Node and Alfred versions, dependencies and versioning. |
 | [Migrating to version 2](docs/migrating-to-v2.md) | Every change from version 1 and how to move. |
