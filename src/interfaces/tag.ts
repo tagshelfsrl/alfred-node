@@ -132,8 +132,8 @@ export interface Tag {
   /** The type's data points, ordered as people arrange them, then by name. */
   datapoints: TagDataPoint[];
   /**
-   * Visual extraction settings of the type, as stored. Only with
-   * `expand=visual_extraction`, and missing when the type has none. Free
+   * The type's visual extraction settings, as stored. Sent only with
+   * `expand=visual_extraction`, and `null` when the type has none. Free
    * form JSON that Alfred does not describe, so it is not typed here.
    */
   visual_extraction?: unknown;

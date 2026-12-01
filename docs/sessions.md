@@ -64,7 +64,7 @@ Returned fields:
 | `status` | string | yes | `open`, `closed` or `expired`. See below. |
 | `user_name` | string | yes | Who opened the session. Empty for an API key. |
 | `company_id` | string | yes | The id of the workspace the session belongs to. |
-| `job_id` | string | no | The id of the session's job. Left out until the session has a job. |
+| `job_id` | string | no | The id of the session's job. Alfred reserves the job, as a draft, when the session opens, so the id is there from the start. It is left out only for a session that has no job, such as one opened by a much older Alfred. |
 
 ```ts
 const session = await client.sessions.get(
@@ -74,7 +74,7 @@ const session = await client.sessions.get(
 if (session.status !== "open") {
   throw new Error(`Open a new session: this one is ${session.status}`);
 }
-console.log(session.job_id ?? "no job yet");
+console.log(session.job_id ?? "this session has no job");
 ```
 
 ```json
@@ -147,7 +147,7 @@ See [errors](errors.md). The ones to expect are listed under each method. Upload
 
 - `session_id` replaces `sessionId` in the answer of `create` and in the options of `files.uploadFile` and `jobs.create`. The method `get(sessionId)` keeps its camelCase parameter name, because it is a JavaScript parameter.
 - The answer of `get` uses Alfred's names: `creationDate` is now `creation_date`, `updateDate` is `update_date`, `userName` is `user_name`, `companyId` is `company_id` and `jobId` is `job_id`.
-- `jobId: null` became an absent `job_id`. Alfred leaves the field out while the session has no job; version 1 showed it as `null`. Test with `session.job_id === undefined`, or use `??`.
+- `jobId` is `job_id`, and its type changed from `string | null` to an optional `string`. Alfred never sends `null` for it: a session normally has its job's id from the moment it opens, and a session without a job has no `job_id` key at all. Test with `session.job_id === undefined`, or use `??`.
 - `status` is typed as `"open" | "closed" | "expired"` instead of a plain string.
 
 ## See also

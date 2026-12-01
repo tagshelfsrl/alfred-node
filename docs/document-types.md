@@ -106,7 +106,7 @@ Without `expand`, each data point has `id`, `name` and `field_key`, and hidden d
 | `description` | string | no | What the type is for. Left out when there is none. |
 | `company_id` | string | yes | Id of the workspace that owns the type. |
 | `datapoints` | array | yes | Data points, ordered the way people arrange them in Alfred, then by name. |
-| `visual_extraction` | unknown | no | The type's visual extraction settings, as stored. Only with `expand: "visual_extraction"`, and left out when the type has none. Alfred does not describe its shape, so it is typed `unknown`. |
+| `visual_extraction` | unknown | no | The type's visual extraction settings, as stored. Only with `expand: "visual_extraction"`. It is `null` when the type has none. Alfred does not describe its shape, so it is typed `unknown`. |
 
 Each data point (`TagDataPoint`):
 

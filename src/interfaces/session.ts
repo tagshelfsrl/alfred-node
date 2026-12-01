@@ -23,6 +23,10 @@ export interface GetSessionResult {
   user_name: string;
   /** Id of the workspace the session belongs to. */
   company_id: string;
-  /** Id of the session's job. Left out while the session has none. */
+  /**
+   * Id of the session's job. Alfred reserves the job, as a draft, when the
+   * session opens, so the id is normally present from the start. Left out for
+   * a session that has no job.
+   */
   job_id?: string;
 }

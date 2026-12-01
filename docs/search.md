@@ -51,6 +51,8 @@ With neither `tag_id` nor `tag_name`, Alfred searches every document type you ma
 
 When you name a document type, Alfred checks that you may use it. If the type does not exist, belongs to another workspace, or is not one you are allowed to use, Alfred answers HTTP 400 with a message that names the type. It gives the same answer in all three cases, so the answer never tells you which one it was. The SDK throws a `BadRequestError`. A name that matches nothing is refused too: it does not widen the search to all types.
 
+Alfred before 1.131.0 answers differently: a `tag_name` that matches no document type gives an empty result (`total` 0, `is_empty` true) and not an error, and a `tag_id` that matches none gives HTTP 500 (`ServerError`). Treat both as "no such document type" if you may be calling an older Alfred.
+
 ```ts
 const results = await search.basic({
   query: "INV-1042",
