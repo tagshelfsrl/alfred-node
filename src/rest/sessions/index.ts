@@ -1,11 +1,19 @@
 import { AlfredClient } from "..";
 import { CreateSessionResult, GetSessionResult } from "../../interfaces";
+import { pathId } from "../../utils/ids";
 
+/**
+ * Deferred sessions: a session collects local files, uploaded one at a time,
+ * until a job is created from them.
+ */
 export class Sessions {
   constructor(private client: AlfredClient) {}
 
   /**
-   * Creates a new session for uploding files.
+   * Opens a session for uploading files.
+   *
+   * @returns The id of the new session.
+   * @throws {HTTPError} When Alfred answers with an error status.
    */
   async create(): Promise<CreateSessionResult> {
     const resp = await this.client._http.post<CreateSessionResult>(
@@ -15,17 +23,17 @@ export class Sessions {
   }
 
   /**
-   * Returns a session by ID. The id is encoded before it is placed in the
-   * request path, so a value from an end user cannot change the endpoint.
+   * Reads a session.
+   *
+   * @param sessionId - Id of the session.
+   * @returns The session.
+   * @throws {Error} When `sessionId` is blank, `.` or `..`.
+   * @throws {NotFoundError} When the session does not exist or belongs to another workspace.
+   * @throws {HTTPError} When Alfred answers with another error status.
    */
   async get(sessionId: string): Promise<GetSessionResult> {
-    if (typeof sessionId !== "string" || sessionId.trim() === "")
-      throw new Error("sessionId is required.");
-    // `.` and `..` survive encoding and would be read as path navigation.
-    if (sessionId === "." || sessionId === "..")
-      throw new Error("sessionId is not a valid id.");
     const resp = await this.client._http.get<GetSessionResult>(
-      `/api/deferred/detail/${encodeURIComponent(sessionId)}`
+      `/api/deferred/detail/${pathId(sessionId, "sessionId")}`
     );
     return resp.data;
   }

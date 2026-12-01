@@ -1,13 +1,26 @@
+/** Where a deferred session stands. */
+export type SessionStatus = "open" | "closed" | "expired";
+
+/** The answer of `POST api/deferred/create`. */
 export interface CreateSessionResult {
-  sessionId: string;
+  /** Id of the new session. Pass it to `files.uploadFile` and `jobs.create`. */
+  session_id: string;
 }
 
+/** The answer of `GET api/deferred/detail/{id}`. */
 export interface GetSessionResult {
+  /** Session id. */
   id: string;
-  creationDate: string;
-  updateDate: string;
-  status: string;
-  userName: string;
-  companyId: string;
-  jobId: string | null;
+  /** When the session was opened (ISO 8601, UTC). */
+  creation_date: string;
+  /** When the session last changed (ISO 8601, UTC). */
+  update_date: string;
+  /** `open` until a job is created from it, then `closed`; `expired` when it was never used. */
+  status: SessionStatus;
+  /** Who opened the session. Empty for an API key. */
+  user_name: string;
+  /** Id of the workspace the session belongs to. */
+  company_id: string;
+  /** Id of the session's job. Left out while the session has none. */
+  job_id?: string;
 }
