@@ -110,6 +110,8 @@ Pass an API key, a username and password (OAuth), or HMAC credentials as the sec
 Every failure is an `AlfredError`. Alfred's answers map to classes such as `NotFoundError`, `RateLimitError` and `ServerError`.
 
 ```ts
+import { NotFoundError, RateLimitError } from "@tagshelf/alfred";
+
 try {
   await client.jobs.get(jobId);
 } catch (error) {

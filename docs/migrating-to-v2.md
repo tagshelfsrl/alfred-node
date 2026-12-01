@@ -12,6 +12,24 @@ This page lists every change, area by area, so you can migrate from it alone. It
 4. Search your code for anything the compiler cannot see: plain JavaScript, `any` values, and code that depends on camelCase keys inside your own `metadata` (section [Keys you own](#keys-you-own)) or inside a validation block (section [Data points](#data-points)).
 5. Run your tests with `node --throw-deprecation`, or log the warnings, to find request options that still use their version 1 spelling (section [Request options and the deprecation warning](#request-options-and-the-deprecation-warning)). They work today and stop working in version 3, so you can fix them after you ship.
 
+## If you are on 1.1.8 or 1.1.9
+
+1.1.8 and 1.1.9 are the releases of version 1 on npm. The 1.x line kept moving after them, and version 2 includes all of that work. Besides the renames in the rest of this page, expect these differences when you upgrade from one of them:
+
+| What you will notice | Details |
+| --- | --- |
+| `jobs.get(jobId)` returns a short summary. `files`, `metadata`, `file_urls` and `error_messages` need `jobs.get(jobId, { view: "full" })`. | Alfred 1.130.0 changed the API this way, so 1.1.8 already receives the summary from a current Alfred. See [jobs](jobs.md). |
+| `jobs.getAll` returns a page (`items`, `page`, `page_size`, `total`, `has_more`). | [jobs](jobs.md) |
+| `accounts.whoAmI()` returns the account itself. In 1.1.8 it returned the whole HTTP response and the account was under `.data`. | [account](account.md) |
+| `files.upload` (files at URLs) returns the job it created (`job_id`, `correlation_id`). In 1.1.8 it sent some field names the API does not read. | [files](files.md) |
+| Failures are thrown as specific classes (`NotFoundError`, `RateLimitError`, `TimeoutError` and others) that all extend `AlfredError`. `HTTPError` still exists and is their base for HTTP answers. | [errors](errors.md) |
+| Requests time out after 60 seconds by default, and reads are retried after a temporary failure. 1.1.8 had no timeout and no retries. | [configuration](configuration.md) |
+| A redirect to another host is refused. A base URL given as `http://` that relied on a redirect to `https://` now fails with a `RequestError`. | [configuration](configuration.md) |
+| The `ALFRED_API_KEY` environment variable is used only when you pass no credentials. In 1.1.8 it replaced OAuth or HMAC credentials you passed. | [authentication](authentication.md) |
+| HMAC authentication works. In 1.1.8 its signature did not match what Alfred verifies. | [authentication](authentication.md) |
+| A blank id, or `.` or `..`, throws before any request is sent, and a downloaded file's name is always a bare file name. | [files](files.md) |
+| Subscribing to one real-time event (`realtime.on(AlfredEvent.JobFinished, ...)`) receives it. In 1.1.8 only whole-stream subscriptions fired. A failed connection no longer crashes the process. | [real-time events](realtime.md) |
+
 ## Why the names changed
 
 Version 1 converted every key of every answer to camelCase with a library, and converted some request keys back. That had costs:
