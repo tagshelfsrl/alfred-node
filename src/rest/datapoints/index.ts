@@ -23,8 +23,13 @@ export class DataPoints {
    * @throws {HTTPError} Will throw an error if the HTTP request fails, including the 404 and 401 cases above.
    */
   async getValues(fileId: string): Promise<DataPointResult[]> {
+    if (typeof fileId !== "string" || fileId.trim() === "")
+      throw new Error("fileId is required.");
+    // `.` and `..` survive encoding and would be read as path navigation.
+    if (fileId === "." || fileId === "..")
+      throw new Error("fileId is not a valid id.");
     const response = await this.client._http.get<DataPointResult[]>(
-      `api/values/file/${fileId}`
+      `api/values/file/${encodeURIComponent(fileId)}`
     );
     return response.data;
   }

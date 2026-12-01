@@ -7,6 +7,7 @@ import {
   UploadFilePayload,
 } from "../../interfaces";
 import FormData from "form-data";
+import { escapeMultipartFilename, safeMimeType } from "../../utils/multipart";
 
 const UPLOAD_WIRE_NAMES: Record<string, string> = {
   fileName: "file_name",
@@ -44,12 +45,40 @@ export function buildUploadBody(
   return body;
 }
 
+function requireFileId(id: string): void {
+  if (typeof id !== "string" || id.trim() === "")
+    throw new Error("fileId is required.");
+  // Encoding leaves `.` and `..` as they are, and a URL treats them as
+  // "this folder" and "the folder above", which would change the endpoint.
+  if (id === "." || id === "..") throw new Error("fileId is not a valid id.");
+}
+
+/**
+ * Reduces a name that came from outside to a bare file name: both kinds of
+ * slash separate path segments and only the last one is kept, control
+ * characters are removed, and `.`, `..` or nothing at all gives "".
+ */
+function toBareFileName(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = name.replace(/[\x00-\x1f\x7f]/g, "");
+  const last = clean.replace(/\\/g, "/").split("/").pop() as string;
+  const trimmed = last.trim();
+  return trimmed === "." || trimmed === ".." ? "" : trimmed;
+}
+
 /**
  * Reads the file name from a `Content-Disposition` header value. Prefers the
  * RFC 5987 `filename*=` form, then a quoted `filename="..."`, then a bare
- * token. Returns an empty string when there is no usable name.
+ * token. The result is a bare file name (no folders, no control characters),
+ * or an empty string when there is no usable name.
  */
 export function parseContentDispositionFilename(
+  header: string | undefined | null
+): string {
+  return toBareFileName(readContentDispositionFilename(header));
+}
+
+function readContentDispositionFilename(
   header: string | undefined | null
 ): string {
   if (!header || typeof header !== "string") return "";
@@ -68,7 +97,9 @@ export function parseContentDispositionFilename(
   }
 
   const quoted = /(?:^|;)\s*filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(header);
-  if (quoted) return quoted[1].replace(/\\(.)/g, "$1");
+  // Only `\"` and `\\` are escapes: any other backslash is kept, so a Windows
+  // path such as `C:\Users\a.pdf` still reads as a path.
+  if (quoted) return quoted[1].replace(/\\(["\\])/g, "$1");
 
   const bare = /(?:^|;)\s*filename\s*=\s*([^;"]*)/i.exec(header);
   if (bare) return bare[1].trim();
@@ -90,8 +121,9 @@ export class Files {
    * @throws {Error} Will throw an error if the HTTP request fails.
    */
   async get(id: string): Promise<FileDetails> {
+    requireFileId(id);
     const resp = await this.client._http.get<FileDetails>(
-      `api/file/detail/${id}`
+      `api/file/detail/${encodeURIComponent(id)}`
     );
     return resp.data;
   }
@@ -108,9 +140,13 @@ export class Files {
    * @throws {Error} Will throw an error if the HTTP request fails.
    */
   async download(id: string): Promise<DownloadResult> {
-    const resp = await this.client._http.get(`api/file/download/${id}`, {
-      responseType: "arraybuffer",
-    });
+    requireFileId(id);
+    const resp = await this.client._http.get(
+      `api/file/download/${encodeURIComponent(id)}`,
+      {
+        responseType: "arraybuffer",
+      }
+    );
 
     return {
       buffer: Buffer.from(resp.data),
@@ -136,12 +172,14 @@ export class Files {
    * @throws {Error} Will throw an error if the HTTP request fails.
    */
   async uploadFile(payload: UploadFilePayload): Promise<{ fileId: string }> {
+    // Checked first so a malformed type fails before anything is built or sent.
+    const contentType = safeMimeType(payload.file.mimetype);
     const formData = new FormData();
 
     formData.append("session_id", payload.sessionId);
     formData.append("file", payload.file.buffer, {
-      filename: payload.file.originalName,
-      contentType: payload.file.mimetype,
+      filename: escapeMultipartFilename(payload.file.originalName),
+      contentType,
     });
     if (payload.metadata)
       formData.append("metadata", JSON.stringify(payload.metadata));

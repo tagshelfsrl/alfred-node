@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import http from "http";
+import { AddressInfo } from "net";
 import FormData from "form-data";
 import { Readable } from "stream";
 
@@ -279,3 +281,176 @@ function parseTimes(cfg: any) {
   const p = parse(cfg.headers.Authorization);
   return { timestamp: p.timestamp, nonce: p.nonce };
 }
+
+// Real requests through axios's HTTP adapter to a local server that checks
+// the signature against the address and bytes that actually arrived.
+describe("rest: hmac signature of requests that really travel", () => {
+  interface Seen {
+    method: string;
+    url: string;
+    body: Buffer;
+    ok: boolean;
+    contentType: string;
+  }
+  let server: http.Server;
+  let origin: string;
+  let seen: Seen[];
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        const p = parse(String(req.headers.authorization));
+        const ok =
+          p.signature ===
+          expectedSignature({
+            method: req.method as string,
+            url: origin + req.url,
+            timestamp: p.timestamp,
+            nonce: p.nonce,
+            body,
+          });
+        seen.push({
+          method: req.method as string,
+          url: req.url as string,
+          body,
+          ok,
+          contentType: String(req.headers["content-type"] || ""),
+        });
+        res.statusCode = ok ? 200 : 401;
+        res.setHeader("Content-Type", "application/json");
+        res.end("{}");
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve)
+    );
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  beforeEach(() => {
+    seen = [];
+  });
+
+  function realClient(): any {
+    return new AlfredClient(Configuration.v1("staging", { baseURL: origin }), {
+      hmac: { apiKey: API_KEY, secretKey: SECRET_KEY },
+    });
+  }
+
+  it("signs a path id with a space and an accent", async () => {
+    await realClient()._http.get("api/file/detail/caf\u00e9 d\u00e9j\u00e0 vu");
+    expect(seen[0].url).toBe(
+      "/api/file/detail/caf%C3%A9%20d%C3%A9j%C3%A0%20vu"
+    );
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs an encoded id with an apostrophe", async () => {
+    await realClient()._http.get(
+      `api/file/detail/${encodeURIComponent("it's")}`
+    );
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs an apostrophe in params as it is sent", async () => {
+    await realClient()._http.get("api/x", { params: { id: "a'b" } });
+    // axios's serializer leaves the apostrophe as it is
+    expect(seen[0].url).toBe("/api/x?id=a'b");
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs query values with special characters", async () => {
+    const values = [
+      "a'b",
+      "~",
+      "!",
+      "(x)",
+      "*",
+      "a b",
+      "a&b",
+      "a=b",
+      "a+b",
+      "a/b",
+      "a:b",
+      "caf\u00e9",
+      "\u00fc\u00f1",
+    ];
+    for (const value of values) {
+      await realClient()._http.get("api/job/list", {
+        params: { correlation_id: value, other: "1" },
+      });
+    }
+    expect(seen).toHaveLength(values.length);
+    seen.forEach((r, i) =>
+      expect([values[i], r.ok]).toEqual([values[i], true])
+    );
+  });
+
+  it("signs a query written into the URL and params together", async () => {
+    await realClient()._http.get("api/x?a='~!()*", { params: { b: "c'd" } });
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs a URLSearchParams params value", async () => {
+    await realClient()._http.get("api/x", {
+      params: new URLSearchParams({ q: "it's ~ ok" }),
+    });
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs an absolute URL that overrides the base URL", async () => {
+    await realClient()._http.get(`${origin}/api/abs?x=a'b`);
+    expect(seen[0].url).toBe("/api/abs?x=a%27b");
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs a request to the base URL itself", async () => {
+    await realClient()._http.get("");
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs a base URL with a path and trailing slash", async () => {
+    const client = new AlfredClient(
+      Configuration.v1("staging", { baseURL: `${origin}/root/` }),
+      { hmac: { apiKey: API_KEY, secretKey: SECRET_KEY } }
+    );
+    await (client as any)._http.get("/api/y?z=a'b");
+    expect(seen[0].url).toBe("/root/api/y?z=a%27b");
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs a JSON POST body", async () => {
+    await realClient()._http.post("api/job/create", {
+      name: "caf\u00e9 it's",
+      n: 1,
+    });
+    expect(seen[0].body.toString("utf8")).toBe(
+      JSON.stringify({ name: "caf\u00e9 it's", n: 1 })
+    );
+    expect(seen[0].ok).toBe(true);
+  });
+
+  it("signs a multipart upload", async () => {
+    const form = new FormData();
+    form.append("session_id", "s'1");
+    form.append("file", Buffer.from([0, 1, 2, 255, 10, 13]), {
+      filename: "a.bin",
+      contentType: "application/octet-stream",
+    });
+    await realClient()._http.post("api/file/uploadfile", form, {
+      headers: form.getHeaders(),
+    });
+    expect(seen[0].contentType).toContain("multipart/form-data");
+    expect(seen[0].body.includes(Buffer.from([0, 1, 2, 255, 10, 13]))).toBe(
+      true
+    );
+    expect(seen[0].ok).toBe(true);
+  });
+});

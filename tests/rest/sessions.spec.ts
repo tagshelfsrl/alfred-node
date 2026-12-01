@@ -50,4 +50,41 @@ describe("rest: sessions", () => {
       `/api/deferred/detail/${sessionId}`
     );
   });
+
+  it("encodes the session id in the path", async () => {
+    const client = new AlfredClient(config, auth);
+    client._http.get = mockRequest(client, { data: { id: "x" } });
+
+    await new Sessions(client).get("../../job/all?page=1#");
+
+    const url = (client._http.get as jest.Mock).mock.calls[0][0];
+    expect(url).toBe("/api/deferred/detail/..%2F..%2Fjob%2Fall%3Fpage%3D1%23");
+    expect(url.slice("/api/deferred/detail/".length)).not.toMatch(/[?/#]/);
+  });
+
+  it.each(["", "  ", undefined, null, 5])(
+    "rejects a blank session id (%p) before any request",
+    async (id) => {
+      const client = new AlfredClient(config, auth);
+      client._http.get = jest.fn();
+
+      await expect(new Sessions(client).get(id as any)).rejects.toThrow(
+        "sessionId is required."
+      );
+      expect(client._http.get).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([".", ".."])(
+    "rejects %p, which a URL would read as path navigation",
+    async (id) => {
+      const client = new AlfredClient(config, auth);
+      client._http.get = jest.fn();
+
+      await expect(new Sessions(client).get(id)).rejects.toThrow(
+        "sessionId is not a valid id."
+      );
+      expect(client._http.get).not.toHaveBeenCalled();
+    }
+  );
 });
