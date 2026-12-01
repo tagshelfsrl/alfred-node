@@ -97,7 +97,7 @@ Before you can use the `alfred-node` library, you need to:
 
 - Have an Alfred account. If you don't have one, reach out to [TagShelf](https://tagshelf.com/) to get started.
 - Choose the authentication method that best suits your needs. Please see the authentication section in the [official API documentation](https://docs.tagshelf.dev/authentication) for more information.
-- Node.js version 18 or higher.
+- Node.js version 18 or higher. (Working on the library itself, that is running its lint, tests and build, needs Node.js 20 or newer; `.nvmrc` selects 22.)
 
 # Installation
 
