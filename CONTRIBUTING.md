@@ -29,7 +29,7 @@ The library itself supports Node 18 and newer. CI runs the tests on Node 18, 20,
 1. Fetch the latest changes and cut a short-lived branch from `development`. Name it `feat/...`, `fix/...` or `chore/...`, for example `fix/keep-file-name`.
 2. Keep the change small and focused on one thing.
 3. Add or update tests. They live in `tests/**/*.spec.ts` and run with Jest and ts-jest. Tests must not call a real Alfred environment. They may start a server on `127.0.0.1`.
-4. Update the documentation in the same pull request. When you change behaviour or a public name, update the README and the pages under `docs/`.
+4. Update the documentation in the same pull request. When you change behaviour or a public name, update every place that describes it: the README and, where the area has one, its page under `docs/`.
 5. Do not bump the version and do not edit `CHANGELOG.md`. Both are generated.
 
 Code style is enforced by ESLint and Prettier. You have no formatting rules to remember. Run `npm run lint` and fix what it reports.
@@ -61,7 +61,7 @@ The title is checked automatically. If the check fails, edit the title.
 
 ## What happens next
 
-- CI runs the lint, the tests on Node 18, 20, 22 and 24, and the dependency audit. Fix any failure and push again.
+- CI runs the lint, the tests and the build on Node 18, 20, 22 and 24, and the dependency audit. Fix any failure and push again.
 - Every pull request needs an approving review from a code owner.
 - Answer every review conversation and resolve it. Conversations must be resolved before merging.
 - A maintainer merges the pull request into `development`.
