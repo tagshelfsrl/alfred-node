@@ -1,34 +1,99 @@
 import { AlfredClient } from "..";
-import { WhoAmIResult } from "../../interfaces";
+import {
+  CloudInfoResult,
+  PingResult,
+  RegisterWebhookResult,
+  StatusResult,
+  WhoAmIResult,
+} from "../../interfaces";
 
+/**
+ * The caller's account: who the credentials belong to, the API's health, the
+ * webhook URL and the workspace settings.
+ */
 export class Accounts {
   constructor(private client: AlfredClient) {}
 
   /**
-   * Returns basic information about user/application
-   * authenticated.
+   * Tells who the credentials belong to.
    *
-   * The result is the account itself. Reading `.data` on it still works
-   * but is deprecated and will be removed in the next major version.
+   * @returns The caller's identity and workspace, as Alfred sent it.
+   * @throws {AuthenticationError} When the credentials are missing or not accepted.
+   * @throws {PermissionError} When the account is not active.
+   * @throws {HTTPError} When Alfred answers with another error status.
    */
-  async whoAmI(): Promise<
-    WhoAmIResult & {
-      /**
-       * @deprecated The result is the account itself; `.data` will be
-       * removed in the next major version.
-       */
-      data: WhoAmIResult;
-    }
-  > {
-    const resp = await this.client._http.get("/api/tagshelf/who-am-i");
-    const result: WhoAmIResult & { data?: WhoAmIResult } = resp.data;
+  async whoAmI(): Promise<WhoAmIResult> {
+    const resp = await this.client._http.get<WhoAmIResult>(
+      "/api/tagshelf/who-am-i"
+    );
+    return resp.data;
+  }
 
-    // Backwards compatibility: code written against the old return value
-    // (the whole axios response) reads `.data`. Keep it non-enumerable so it
-    // never shows up in Object.keys() or JSON.stringify().
-    Object.defineProperty(result, "data", { value: result, enumerable: false });
+  /**
+   * Confirms that the credentials work.
+   *
+   * @returns The caller's name, as `pong`.
+   * @throws {AuthenticationError} When the credentials are missing or not accepted.
+   * @throws {HTTPError} When Alfred answers with another error status.
+   */
+  async ping(): Promise<PingResult> {
+    const resp = await this.client._http.get<PingResult>("/api/tagshelf/ping");
+    return resp.data;
+  }
 
-    return result as WhoAmIResult & { data: WhoAmIResult };
+  /**
+   * Reads the API's version and the health of its database. Alfred answers
+   * this without credentials; the client still sends them.
+   *
+   * @returns The API version and database status.
+   * @throws {HTTPError} When Alfred answers with an error status.
+   */
+  async status(): Promise<StatusResult> {
+    const resp = await this.client._http.get<StatusResult>(
+      "/api/tagshelf/status"
+    );
+    return resp.data;
+  }
+
+  /**
+   * Sets the URL Alfred posts the workspace's events to. Alfred first posts a
+   * challenge to the URL and saves it only when the URL answers correctly.
+   * Registering a URL the workspace already holds succeeds without sending
+   * anything.
+   *
+   * @param url - The URL to register. The API decides whether it is acceptable.
+   * @returns The id of the workspace.
+   * @throws {Error} When `url` is not a non-blank string.
+   * @throws {BadRequestError} When the URL is not valid, or did not answer the challenge as required (400).
+   * @throws {AuthenticationError} When the credentials are not accepted (401).
+   * @throws {PermissionError} When a signed-in person lacks the Developer role (403).
+   * @throws {ConflictError} When another workspace holds the URL, or this workspace cannot hold one (409).
+   * @throws {ServerError} When Alfred could not save the URL; nothing is wrong with the request (500).
+   */
+  async registerWebhook(url: string): Promise<RegisterWebhookResult> {
+    if (typeof url !== "string" || url.trim() === "")
+      throw new Error("url is required.");
+    const resp = await this.client._http.post<RegisterWebhookResult>(
+      "/api/account/webhook",
+      { url }
+    );
+    return resp.data;
+  }
+
+  /**
+   * Reads the workspace's settings. A workspace caller gets its id and its
+   * metadata templates; a platform administrator gets every setting except
+   * the storage account key.
+   *
+   * @returns The settings the caller may see.
+   * @throws {AuthenticationError} When the credentials are not accepted.
+   * @throws {HTTPError} When Alfred answers with another error status.
+   */
+  async cloudInfo(): Promise<CloudInfoResult> {
+    const resp = await this.client._http.get<CloudInfoResult>(
+      "/api/company/cloudinfo"
+    );
+    return resp.data;
   }
 }
 
