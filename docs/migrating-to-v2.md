@@ -223,7 +223,7 @@ New methods: `ping`, `status`, `registerWebhook` and `cloudInfo`. See [account](
 
 Version 1 typed a job's stage, a file's status and similar fields as plain text, and only event names had an enum (`AlfredEvent`). Version 2 exports an enum for every fixed list: `JobStage`, `FileStatus`, `SessionStatus`, `JobView`, `JobPriority`, `ClassificationStatus`, `Environment` and the others in [enums.md](enums.md). The REST API and real-time events use the same ones.
 
-Nothing breaks: a member's value is the text Alfred sends, so `job.stage === "completed"`, `{ view: "full" }` and `Configuration.v1("production")` still compile and behave as before. Move to the members as you touch the code, starting with state comparisons, because the compiler catches a misspelt member and cannot catch a misspelt string:
+Comparisons and options keep working: a member's value is the text Alfred sends, so `job.stage === "completed"`, `{ view: "full" }` and `Configuration.v1("production")` still compile and behave as before. Move to the members as you touch the code, starting with state comparisons, because the compiler catches a misspelt member and cannot catch a misspelt string:
 
 ```ts
 import { JobStage, SessionStatus } from "@tagshelf/alfred";
@@ -233,6 +233,19 @@ if (job.stage === JobStage.Completed) console.log("done");
 
 const session = await client.sessions.get(sessionId);
 if (session.status !== SessionStatus.Open) console.log("this session cannot take more files");
+```
+
+One thing to change: a variable annotated with the `Environment` type. In version 1 `Environment` was the union `"staging" | "production"`, so `const env: Environment = "staging"` compiled. It is an enum now, and that line needs a member, or the `Choice` helper when the value arrives as text:
+
+```ts
+import { Configuration, Environment } from "@tagshelf/alfred";
+import type { Choice } from "@tagshelf/alfred";
+
+const fixed: Environment = Environment.Staging;
+const fromSettings: Choice<Environment> = process.env.ALFRED_ENV === "staging" ? "staging" : "production";
+
+const configuration = Configuration.v1(fromSettings);
+console.log(fixed, configuration.baseURL);
 ```
 
 ## New areas
