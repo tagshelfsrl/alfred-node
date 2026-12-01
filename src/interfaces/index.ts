@@ -4,3 +4,6 @@ export * from "./datapoint";
 export * from "./job";
 export * from "./file";
 export * from "./classification";
+export * from "./tag";
+export * from "./search";
+export * from "./source";

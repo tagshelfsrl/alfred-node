@@ -7,3 +7,4 @@ export * from "./interfaces";
 export * from "./rest";
 export * from "./realtime";
 export * from "./realtime/types";
+export * from "./webhooks";

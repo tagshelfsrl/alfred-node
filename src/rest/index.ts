@@ -8,6 +8,9 @@ import { Accounts } from "./accounts";
 import { Sessions } from "./sessions";
 import { DataPoints } from "./datapoints";
 import { Classifications } from "./classifications";
+import { Tags } from "./tags";
+import { Search } from "./search";
+import { Sources } from "./sources";
 import { Env } from "../utils/env";
 import { ClientConfiguration } from "../config";
 import { ConfigurationError, HTTPError } from "../errors";
@@ -71,6 +74,9 @@ export class AlfredClient {
   private _jobs?: Jobs;
   private _files?: Files;
   private _classifications?: Classifications;
+  private _tags?: Tags;
+  private _search?: Search;
+  private _sources?: Sources;
 
   /**
    * @param configuration - Environment configuration.
@@ -365,5 +371,22 @@ export class AlfredClient {
     if (!this._classifications)
       this._classifications = new Classifications(this);
     return this._classifications;
+  }
+
+  /** Document types, which the API calls tags. */
+  get tags(): Tags {
+    if (!this._tags) this._tags = new Tags(this);
+    return this._tags;
+  }
+
+  get search(): Search {
+    if (!this._search) this._search = new Search(this);
+    return this._search;
+  }
+
+  /** Remote sources: named storage locations jobs can read files from. */
+  get sources(): Sources {
+    if (!this._sources) this._sources = new Sources(this);
+    return this._sources;
   }
 }
