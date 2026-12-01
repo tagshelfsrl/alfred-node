@@ -1,7 +1,5 @@
 import { Extensible } from "./common";
-
-/** Where a deferred session stands. */
-export type SessionStatus = Extensible<"open" | "closed" | "expired">;
+import { SessionStatus } from "../enums";
 
 /** The answer of `POST api/deferred/create`. */
 export interface CreateSessionResult {
@@ -18,7 +16,7 @@ export interface GetSessionResult {
   /** When the session last changed (ISO 8601, UTC). */
   update_date: string;
   /** `open` until a job is created from it, then `closed`; `expired` when it was never used. */
-  status: SessionStatus;
+  status: Extensible<SessionStatus>;
   /** Who opened the session. Empty for an API key. */
   user_name: string;
   /** Id of the workspace the session belongs to. */

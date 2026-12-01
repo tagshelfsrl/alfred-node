@@ -1,10 +1,11 @@
-import { Environment } from "./types";
+import { Environment } from "../enums";
+import { Choice } from "../interfaces/common";
 
 export interface ClientConfiguration {
   baseURL: string;
   realTimeURL: string;
   version: number;
-  environment: Environment;
+  environment: Choice<Environment>;
 }
 
 export interface ClientConfigurationOverrides {
@@ -13,15 +14,15 @@ export interface ClientConfigurationOverrides {
 }
 
 export class Configuration {
-  static default(env: Environment): ClientConfiguration {
+  static default(env: Choice<Environment>): ClientConfiguration {
     return this.v1(env);
   }
 
   static v1(
-    env: Environment,
+    env: Choice<Environment>,
     overrides?: ClientConfigurationOverrides
   ): ClientConfiguration {
-    if (env === "staging") {
+    if (env === Environment.Staging) {
       return {
         baseURL: overrides?.baseURL
           ? overrides.baseURL
@@ -30,7 +31,7 @@ export class Configuration {
           ? overrides.realTimeURL
           : "https://sockets.tagshelf.dev",
         version: 1,
-        environment: "staging",
+        environment: Environment.Staging,
       };
     }
 
@@ -42,7 +43,7 @@ export class Configuration {
         ? overrides.realTimeURL
         : "https://sockets.tagshelf.io",
       version: 1,
-      environment: "production",
+      environment: Environment.Production,
     };
   }
 }

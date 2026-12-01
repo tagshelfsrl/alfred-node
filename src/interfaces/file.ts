@@ -1,62 +1,12 @@
-import { Extensible } from "./common";
-import type { JobInputPriority } from "./job";
-
-/**
- * Where a file is in Alfred's processing. These are all the values Alfred
- * defines. The file's documentation page explains each one.
- */
-export type FileStatus = Extensible<
-  | "uploaded"
-  | "metadata"
-  | "pre_processing"
-  | "pre_processed"
-  | "decomposing"
-  | "decomposed"
-  | "transforming"
-  | "transformed"
-  | "classifying"
-  | "classified"
-  | "indexing"
-  | "indexed"
-  | "extracting"
-  | "extracted"
-  | "confirmation_required"
-  | "confirmation_submitted"
-  | "confirmed"
-  | "finished"
-  | "re_tagged"
-  | "tag_removed"
-  | "failed_classification"
-  | "deleted"
-  | "duplicate"
-  | "waiting_to_be_sent_to_third_party"
-  | "sent_to_third_party"
-  | "re_queued"
-  | "failed_extraction"
-  | "failed_to_send_to_third_party"
-  | "failed_file_operation"
-  | "failed_transformation"
-  | "failed_job"
-  | "canceled_job"
-  | "requeued_for_extraction"
-  | "pending_job_validation"
-  | "preparing"
-  | "prepared"
-  | "password_required"
->;
-
-/** How a file entered Alfred: as it is, as an original that was split, as a part of one, or composed. */
-export type FileInputType = Extensible<
-  "single_unit" | "primary" | "derived" | "virtual"
->;
-
-/** How a file's data points were extracted. */
-export type FileExtractionType = Extensible<
-  "none" | "text" | "multimodal" | "reused"
->;
-
-/** The part a file plays in a group of pages that make up one document. */
-export type FileGroupRole = Extensible<"standalone" | "virtual" | "member">;
+import { Choice, Extensible } from "./common";
+import {
+  AlfredEvent,
+  FileExtractionType,
+  FileGroupRole,
+  FileInputType,
+  FileStatus,
+  JobPriority,
+} from "../enums";
 
 /**
  * The details of a file, as `files.get` and `files.getAll` return them.
@@ -100,11 +50,11 @@ export interface FileDetails {
   /** How sure Alfred is of the document type, from 0 to 1. */
   classification_score: number;
   /** Where the file is in processing. */
-  status: FileStatus;
+  status: Extensible<FileStatus>;
   /** How the file entered Alfred. */
-  input_type: FileInputType;
+  input_type: Extensible<FileInputType>;
   /** How the file's data points were extracted. */
-  extraction_type: FileExtractionType;
+  extraction_type: Extensible<FileExtractionType>;
   /** Whether the file is an exact copy of a file Alfred already has. */
   is_duplicate: boolean;
   /** Whether the file counts as a duplicate because its data points match another file's. */
@@ -120,7 +70,7 @@ export interface FileDetails {
   /** Id of the file this one was split from. Left out when it was not split from another. */
   parent_id?: string;
   /** The part the file plays in a group of pages. */
-  group_role: FileGroupRole;
+  group_role: Extensible<FileGroupRole>;
   /** Id of the page group the file belongs to. Left out when grouping did not run for it. */
   group_id?: string;
   /**
@@ -206,8 +156,8 @@ export interface FileEventLog {
   update_date: string;
   /** Id of the file the event belongs to. */
   file_id: string;
-  /** Name of the event, for example `alfred_event_file_status_update`. Empty when unknown. */
-  event_name: string;
+  /** Name of the event, for example `alfred_event_file_status_update` (`AlfredEvent.FileStatusUpdate`). Empty when unknown. */
+  event_name: Extensible<AlfredEvent>;
   /** The event's content as JSON text. Empty when there is none. */
   event_envelope: string;
   /** Whether the event was sent to Alfred's event broker. */
@@ -364,7 +314,7 @@ export interface FileUploadPayload {
   /** Password for protected files (at most 256 bytes in UTF-8). */
   password?: string;
   /** Processing priority of the job. */
-  priority?: JobInputPriority;
+  priority?: Choice<JobPriority>;
 }
 
 /** The answer of `files.upload`: the job Alfred created. */

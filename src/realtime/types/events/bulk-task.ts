@@ -1,4 +1,6 @@
 import { CompanyInfo, EventProperties } from "./base";
+import { AlfredEvent } from "../../../enums";
+import { Extensible } from "../../../interfaces";
 
 /**
  * An event of the `bulk_task_event` stream. Alfred sends nothing on this
@@ -7,8 +9,8 @@ import { CompanyInfo, EventProperties } from "./base";
  */
 export type BulkTaskEvent = EventProperties &
   CompanyInfo & {
-    /** The name of the event, for example `alfred_event_bulk_task_start`. */
-    event_name: string;
+    /** The name of the event, for example `alfred_event_bulk_task_start` (`AlfredEvent.BulkTaskStart`). */
+    event_name: Extensible<AlfredEvent>;
     /** When the bulk task was created, ISO 8601 UTC text, if sent. */
     creation_date?: string;
     /** When the bulk task was last updated, ISO 8601 UTC text, if sent. */

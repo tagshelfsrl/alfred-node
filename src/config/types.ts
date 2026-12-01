@@ -1,5 +1,3 @@
-export type Environment = "staging" | "production";
-
 export interface AuthConfiguration {
   apiKey?: string;
   oauth?: {

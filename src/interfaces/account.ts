@@ -1,17 +1,12 @@
 import { Extensible } from "./common";
-
-/** How a caller proved who it is. */
-export type AuthenticationType = Extensible<"ApiKey" | "Bearer" | "HMAC">;
-
-/** Whether an account may use Alfred. */
-export type AccountStatus = Extensible<"active" | "suspended" | "purged">;
+import { AccountStatus, AuthenticationType, DatabaseStatus } from "../enums";
 
 /** The answer of `GET api/tagshelf/who-am-i`. */
 export interface WhoAmIResult {
   /** Network address (IP and port) the request came from, as Alfred saw it. Empty when Alfred could not tell. */
   request_origin_ip_address: string;
   /** How the caller signed in. Alfred sends a plain string; the three known values are listed. */
-  authentication_type: AuthenticationType;
+  authentication_type: Extensible<AuthenticationType>;
   /** Id of the API key's application. All zeros when the caller is not an API key. */
   app_id: string;
   /** Name of the API key's application. Empty when the caller is not an API key. */
@@ -25,7 +20,7 @@ export interface WhoAmIResult {
   /** Last name of the signed-in person. Empty for an API key. */
   last_name: string;
   /** State of the account. An API key reports `active`. */
-  status: AccountStatus;
+  status: Extensible<AccountStatus>;
   /** Roles the caller holds, such as `Account Admin` or `Application`. */
   roles: string[];
   /** Id of the workspace the caller belongs to. */
@@ -40,15 +35,12 @@ export interface PingResult {
   pong: string;
 }
 
-/** How well the API's database is working. */
-export type DatabaseStatus = Extensible<"online" | "degraded" | "offline">;
-
 /** The answer of `GET api/tagshelf/status`. */
 export interface StatusResult {
   /** Version of the API that answered, four numbers separated by dots (for example `1.131.0.0`). */
   api_version: string;
   /** `online` when the database answers promptly, `degraded` when it is slow or under strain, `offline` when the API cannot reach it. */
-  db_status: DatabaseStatus;
+  db_status: Extensible<DatabaseStatus>;
   /** Why the database is not `online`. Only sent to platform administrators, so a workspace caller never gets it. */
   db_reasons?: string[];
 }
