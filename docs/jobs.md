@@ -454,6 +454,44 @@ const page = await jobs.getAll({
 for (const job of page.items) console.log(job.id, job.stage);
 ```
 
+Where the correlation id appears:
+
+| Where | How |
+|---|---|
+| `jobs.create`, `files.upload` | You send it as the `correlation_id` option. The answer returns it. |
+| `jobs.get`, `jobs.getAll` | `correlation_id` on the job, in the summary and in the full view. |
+| `jobs.getAll({ correlation_id })` | Filter. Exact match. |
+| Real-time job events and webhook deliveries of job events | `correlation_id` on every job event. Missing or `null` when the job has none. See [realtime.md](realtime.md#job-events). |
+| `classifications.create`, `classifications.createFromFile` | The request's own `correlation_id`, returned in the answer. See [classification.md](classification.md). |
+
+File events and file details do not carry the correlation id, because it belongs to the job. They carry `job_id`. Read the job when you need the correlation id of a file.
+
+With events you can match a job to your own record without polling:
+
+```ts
+import { AlfredEvent, AlfredRealTimeClient, Configuration, Environment } from "@tagshelf/alfred";
+import type { FileDoneEvent, JobFinishedEvent } from "@tagshelf/alfred";
+
+const realtime = new AlfredRealTimeClient(
+  Configuration.v1(Environment.Production),
+  process.env.ALFRED_API_KEY ?? ""
+);
+
+// A job event carries the correlation id.
+realtime.on<JobFinishedEvent>(AlfredEvent.JobFinished, (event) => {
+  if (event.correlation_id === "erp:invoice:INV-1042") {
+    console.log("invoice INV-1042 was processed by job", event.job_id);
+  }
+});
+
+// A file event carries the job id. Read the job for its correlation id.
+realtime.on<FileDoneEvent>(AlfredEvent.FileDone, async (event) => {
+  if (!event.job_id) return;
+  const job = await jobs.get(event.job_id);
+  console.log(event.file_id, "belongs to", job.correlation_id);
+});
+```
+
 ## Waiting for a job to finish
 
 Poll with the summary. It is cheap and has the stage. Stop on `completed`, `failed`, `invalid`, `canceled` or `expired`, which are `JobStage.Completed`, `JobStage.Failed`, `JobStage.Invalid`, `JobStage.Canceled` and `JobStage.Expired`.

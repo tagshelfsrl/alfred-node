@@ -219,7 +219,7 @@ All job events also carry the fields below, with `job_id` and the two dates alwa
 | Field | Type | Always present | Meaning |
 | --- | --- | --- | --- |
 | `job_id` | string | yes | The job. |
-| `correlation_id` | string or `null` | no | The correlation id the caller gave the job. |
+| `correlation_id` | string or `null` | no | The correlation id the caller gave the job, as sent in `jobs.create` or `files.upload`. Use it to match the event to your own record. See [jobs.md](jobs.md#correlation-ids). |
 | `creation_date` | string (date) | yes | When the job was created. |
 | `update_date` | string (date) | yes | When the job was last updated. |
 
@@ -248,7 +248,7 @@ Fields of single events:
 | --- | --- | --- | --- | --- |
 | `file_id` | string | yes | all file events except those that carry `file_log_id` | The file. |
 | `file_log_id` | string | yes | property, category and extracted data events (and the unsent update event) | The file's log entry the change belongs to. |
-| `job_id` | string or `null` | no | all file events except decomposed | The job the file belongs to. Always present on `alfred_event_file_added_to_job`. |
+| `job_id` | string or `null` | no | all file events except decomposed | The job the file belongs to. Always present on `alfred_event_file_added_to_job`. File events do not carry the job's correlation id: read the job with `jobs.get(job_id)` when you need it. |
 | `creation_date`, `update_date` | string (date) | yes | all file events except added to job, change tag and remove tag | The dates of the file. For property, category and extracted data events, the dates of that entry. |
 | `file_name`, `file_name_without_extension` | string | yes | move events, decomposed | The name, with and without extension. |
 | `blob_name`, `blob_url` | string | yes | status update, done, failed, move events, decomposed | The file in storage. |
