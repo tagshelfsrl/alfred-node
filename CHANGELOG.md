@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.0.0](https://github.com/tagshelfsrl/alfred-node/compare/v1.1.9...v2.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sdk:** use Alfred's field names and cover the documented API ([#81](https://github.com/tagshelfsrl/alfred-node/issues/81))
+
+### Features
+
+* **classifications:** classify text or a file in one call ([#66](https://github.com/tagshelfsrl/alfred-node/issues/66)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **data-points:** describe every field of a data point value ([#63](https://github.com/tagshelfsrl/alfred-node/issues/63)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **enums:** use enums instead of quoted text for stages, statuses and other fixed values ([#82](https://github.com/tagshelfsrl/alfred-node/issues/82)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **errors:** errors say what Alfred said; add timeouts and retries ([#68](https://github.com/tagshelfsrl/alfred-node/issues/68)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **jobs:** job summaries, the full view, a job list and job actions ([#61](https://github.com/tagshelfsrl/alfred-node/issues/61)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **sdk:** use Alfred's field names and cover the documented API ([#81](https://github.com/tagshelfsrl/alfred-node/issues/81)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+
+
+### Bug Fixes
+
+* **deps:** update dependencies with known vulnerabilities ([#73](https://github.com/tagshelfsrl/alfred-node/issues/73)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **exports:** make types, event names and errors importable ([#67](https://github.com/tagshelfsrl/alfred-node/issues/67)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **realtime:** single-event subscriptions fire; no crash on errors ([#69](https://github.com/tagshelfsrl/alfred-node/issues/69)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+* **security:** ids and file names from outside cannot redirect or reshape a request ([#74](https://github.com/tagshelfsrl/alfred-node/issues/74)) ([eab48aa](https://github.com/tagshelfsrl/alfred-node/commit/eab48aa496cefa6cde36e9789e61388468132734))
+
 ## [1.1.9](https://github.com/tagshelfsrl/alfred-node/compare/v1.1.8...v1.1.9) (2026-11-27)
 
 
