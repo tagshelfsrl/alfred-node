@@ -235,14 +235,13 @@ const session = await client.sessions.get(sessionId);
 if (session.status !== SessionStatus.Open) console.log("this session cannot take more files");
 ```
 
-One thing to change: a variable annotated with the `Environment` type. In version 1 `Environment` was the union `"staging" | "production"`, so `const env: Environment = "staging"` compiled. It is an enum now, and that line needs a member, or the `Choice` helper when the value arrives as text:
+You do not need to change variables annotated with `Environment`. The type still accepts `"staging"` and `"production"`; the enum members are another way to write those same values:
 
 ```ts
 import { Configuration, Environment } from "@tagshelf/alfred";
-import type { Choice } from "@tagshelf/alfred";
 
 const fixed: Environment = Environment.Staging;
-const fromSettings: Choice<Environment> = process.env.ALFRED_ENV === "staging" ? "staging" : "production";
+const fromSettings: Environment = process.env.ALFRED_ENV === "staging" ? "staging" : "production";
 
 const configuration = Configuration.v1(fromSettings);
 console.log(fixed, configuration.baseURL);

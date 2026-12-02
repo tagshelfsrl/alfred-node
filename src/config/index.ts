@@ -1,11 +1,10 @@
 import { Environment } from "../enums";
-import { Choice } from "../interfaces/common";
 
 export interface ClientConfiguration {
   baseURL: string;
   realTimeURL: string;
   version: number;
-  environment: Choice<Environment>;
+  environment: Environment;
 }
 
 export interface ClientConfigurationOverrides {
@@ -14,12 +13,12 @@ export interface ClientConfigurationOverrides {
 }
 
 export class Configuration {
-  static default(env: Choice<Environment>): ClientConfiguration {
+  static default(env: Environment): ClientConfiguration {
     return this.v1(env);
   }
 
   static v1(
-    env: Choice<Environment>,
+    env: Environment,
     overrides?: ClientConfigurationOverrides
   ): ClientConfiguration {
     if (env === Environment.Staging) {

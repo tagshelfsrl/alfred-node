@@ -6,6 +6,12 @@ import {
   DataPointValidationStatus,
 } from "../enums";
 
+export type {
+  DataPointFieldType,
+  DataPointValidationSeverity,
+  DataPointValidationStatus,
+} from "../enums";
+
 /**
  * Outcome of one validator for one value, inside the `Results` list of a
  * {@link DataPointValidation}.
@@ -60,7 +66,7 @@ export interface DataPointValidationSummary {
  */
 export interface DataPointValidation {
   /** Overall outcome of the run. */
-  Status: Extensible<DataPointValidationStatus>;
+  Status: DataPointValidationStatus;
   /** When the validators ran (ISO 8601, UTC). */
   ExecutedAt: string;
   /** How long the whole run took, in milliseconds. */
@@ -162,7 +168,7 @@ export interface DataPointDefinition {
   /** Mask applied to personal data. Empty when there is none. */
   pii_mask: string;
   /** Kind of value the data point holds. */
-  field_type: Extensible<DataPointFieldType>;
+  field_type: DataPointFieldType;
   /** Layout of a structured data point. Present only when it has one. Free-form JSON that Alfred parsed from its stored definition. */
   structured_schema?: Record<string, unknown>;
   /** Formatting rules. Present only when some are set. Free-form JSON as stored, usually a list; text when the stored rules are not valid JSON. */

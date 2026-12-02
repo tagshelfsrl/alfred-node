@@ -1,3 +1,4 @@
+import type { JobPriority as KnownJobPriority } from "../enums/job";
 import { Choice, Extensible } from "./common";
 import {
   AlfredEvent,
@@ -5,7 +6,13 @@ import {
   FileGroupRole,
   FileInputType,
   FileStatus,
-  JobPriority,
+} from "../enums";
+
+export type {
+  FileExtractionType,
+  FileGroupRole,
+  FileInputType,
+  FileStatus,
 } from "../enums";
 
 /**
@@ -50,11 +57,11 @@ export interface FileDetails {
   /** How sure Alfred is of the document type, from 0 to 1. */
   classification_score: number;
   /** Where the file is in processing. */
-  status: Extensible<FileStatus>;
+  status: FileStatus;
   /** How the file entered Alfred. */
-  input_type: Extensible<FileInputType>;
+  input_type: FileInputType;
   /** How the file's data points were extracted. */
-  extraction_type: Extensible<FileExtractionType>;
+  extraction_type: FileExtractionType;
   /** Whether the file is an exact copy of a file Alfred already has. */
   is_duplicate: boolean;
   /** Whether the file counts as a duplicate because its data points match another file's. */
@@ -70,7 +77,7 @@ export interface FileDetails {
   /** Id of the file this one was split from. Left out when it was not split from another. */
   parent_id?: string;
   /** The part the file plays in a group of pages. */
-  group_role: Extensible<FileGroupRole>;
+  group_role: FileGroupRole;
   /** Id of the page group the file belongs to. Left out when grouping did not run for it. */
   group_id?: string;
   /**
@@ -314,7 +321,7 @@ export interface FileUploadPayload {
   /** Password for protected files (at most 256 bytes in UTF-8). */
   password?: string;
   /** Processing priority of the job. */
-  priority?: Choice<JobPriority>;
+  priority?: Choice<KnownJobPriority>;
 }
 
 /** The answer of `files.upload`: the job Alfred created. */

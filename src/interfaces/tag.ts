@@ -1,5 +1,11 @@
-import { Choice, Extensible } from "./common";
 import {
+  TagDataPointDataType,
+  TagDataPointFieldType,
+  TagDataPointValueSource,
+  TagExpansion,
+} from "../enums";
+
+export type {
   TagDataPointDataType,
   TagDataPointFieldType,
   TagDataPointValueSource,
@@ -78,11 +84,11 @@ export interface TagDataPoint {
   /** Label shown to people reviewing a file. Empty when there is none. Only with `expand=datapoints`. */
   display_text?: string;
   /** Kind of value. Only with `expand=datapoints`. */
-  data_type?: Extensible<TagDataPointDataType>;
+  data_type?: TagDataPointDataType;
   /** Shape of the value. Only with `expand=datapoints`. */
-  field_type?: Extensible<TagDataPointFieldType>;
+  field_type?: TagDataPointFieldType;
   /** Where the value comes from. Only with `expand=datapoints`. */
-  value_source?: Extensible<TagDataPointValueSource>;
+  value_source?: TagDataPointValueSource;
   /** Whether a file needs a value for this data point. Only with `expand=datapoints`. */
   required?: boolean;
   /** Whether people reviewing a file do not see it. Alfred still extracts it. Only with `expand=datapoints`. */
@@ -98,7 +104,7 @@ export interface GetTagOptions {
    * point, hidden ones too. `"visual_extraction"` adds the type's visual
    * extraction settings. Several values are sent as a comma separated list.
    */
-  expand?: Choice<TagExpansion> | readonly Choice<TagExpansion>[];
+  expand?: TagExpansion | readonly TagExpansion[];
 }
 
 /** One document type as `GET api/tag/{id}` sends it. */

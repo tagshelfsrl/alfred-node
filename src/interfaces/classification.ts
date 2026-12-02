@@ -6,6 +6,8 @@ import {
   ClassificationStatus,
 } from "../enums";
 
+export type { ClassificationStatus } from "../enums";
+
 /**
  * One class the text or file can be classified as. Criteria are supplied with
  * each request, so no document types need to exist in the workspace.
@@ -151,13 +153,13 @@ export interface ClassificationBase {
 /** A request waiting for its answer. Keep polling. This is also what `create` returns. */
 export interface QueuedClassification extends ClassificationBase {
   /** `queued`. */
-  status: Choice<ClassificationStatus.Queued>;
+  status: Choice<typeof ClassificationStatus.Queued>;
 }
 
 /** A request that has its answer. */
 export interface CompletedClassification extends ClassificationBase {
   /** `completed`. */
-  status: Choice<ClassificationStatus.Completed>;
+  status: Choice<typeof ClassificationStatus.Completed>;
   /** When the request finished (ISO 8601 UTC). */
   completed_at: string;
   /** The decision. */
@@ -167,7 +169,7 @@ export interface CompletedClassification extends ClassificationBase {
 /** A request that failed or was stopped. */
 export interface FailedClassification extends ClassificationBase {
   /** `failed`. */
-  status: Choice<ClassificationStatus.Failed>;
+  status: Choice<typeof ClassificationStatus.Failed>;
   /** When the request stopped (ISO 8601 UTC). */
   completed_at: string;
   /** Why it failed. */

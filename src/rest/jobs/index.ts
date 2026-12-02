@@ -1,5 +1,5 @@
 import { AlfredClient } from "..";
-import { JobExcludableField, JobFullPriority, JobView } from "../../enums";
+import { JobExcludableField, JobFullPriority, JobView } from "../../enums/job";
 import {
   BulkFileOperation,
   BulkFileOperationResult,

@@ -1,4 +1,5 @@
-import { Choice, Extensible } from "./common";
+import type { JobPriority as KnownJobPriority } from "../enums/job";
+import { Choice } from "./common";
 import {
   BulkFileOperationName,
   BulkFileOutcome,
@@ -12,6 +13,16 @@ import {
   SortDirection,
 } from "../enums";
 
+export type {
+  BulkFileOperationName,
+  BulkFileOutcome,
+  JobExcludableField,
+  JobFullPriority,
+  JobPriority,
+  JobStage,
+  JobView,
+} from "../enums";
+
 /** The short job record returned by default. */
 export interface JobSummary {
   /** Job id. */
@@ -19,11 +30,11 @@ export interface JobSummary {
   /** Your own reference sent when the job was created; empty when there is none. */
   correlation_id: string;
   /** Current processing stage. */
-  stage: Extensible<JobStage>;
+  stage: JobStage;
   /** Channel the job came through (for example `api`). */
   channel: string;
   /** How urgently the job is processed, in lowercase. */
-  priority: Extensible<JobPriority>;
+  priority: JobPriority;
   /** Name of the user or application that created the job. */
   user_name: string;
   /** Number of file sources (uploaded files or remote URLs) in the job. */
@@ -77,7 +88,7 @@ export interface JobFile {
   /** True when the file is a page or child of a parent file. */
   is_children: boolean;
   /** Whether the file stands alone, is a grouped document, or is a page of one. */
-  group_role: Extensible<FileGroupRole>;
+  group_role: FileGroupRole;
   /** Id of the group the file belongs to; left out when it has none. */
   group_id?: string;
   /** Id of the parent file; left out when the file is not a child. */
@@ -87,7 +98,7 @@ export interface JobFile {
   /** True when an automated result exists and can be read; review may still be pending. */
   is_result_ready: boolean;
   /** Current processing status. */
-  status: Extensible<FileStatus>;
+  status: FileStatus;
   /** True while the file is queued to be extracted again. */
   is_reextracting: boolean;
 }
@@ -168,13 +179,13 @@ export interface JobFull {
   /** Errors recorded for the job; left out when excluded, and in a page of jobs. */
   error_messages?: string[];
   /** Current processing stage. */
-  stage: Extensible<JobStage>;
+  stage: JobStage;
   /** True when the remote sources were checked and can be downloaded; left out when the job has no remote URLs, and in a page of jobs. */
   remote_sources_available?: boolean;
   /** Source URLs found to be unreachable; left out when not checked, and in a page of jobs. */
   unavailable_source_urls?: string[];
   /** How urgently the job is processed, capitalised in this view (for example `Normal`). */
-  priority: Extensible<JobFullPriority>;
+  priority: JobFullPriority;
   /** When the job started (ISO 8601, UTC); left out until it starts. */
   start_date?: string;
   /** True when at least one file failed. */
@@ -207,12 +218,12 @@ export interface JobPage<T> {
 /** Options of `jobs.get`. */
 export interface GetJobOptions {
   /** `summary` (default; nothing is sent) or `full`. `full` needs an API key or the Account Admin role. */
-  view?: Choice<JobView>;
+  view?: JobView;
   /**
    * Collections to leave out of the full view: an array, or a comma-separated
    * string. Names the API does not know are ignored by the API.
    */
-  exclude?: Choice<JobExcludableField>[] | string;
+  exclude?: JobExcludableField[] | string;
 }
 
 /** Options of `jobs.getAll`. */
@@ -232,7 +243,7 @@ export interface ListJobsOptions {
   /** Only jobs of this channel. */
   channel?: string;
   /** `summary` (default) or `full` (the full view without `files`, `file_urls` and `error_messages`). */
-  view?: Choice<JobView>;
+  view?: JobView;
 }
 
 /** What `jobs.create` answers (HTTP 202). */
@@ -295,13 +306,13 @@ export interface CreateJob {
   /** Password for protected PDF, zip or Office files. Refused with HTTP 400 where the feature is off. */
   password?: string;
   /** Job priority. A workspace-level override, when configured, wins over it. */
-  priority?: Choice<JobPriority>;
+  priority?: Choice<KnownJobPriority>;
 }
 
 /** The request of `jobs.bulkFileOperation`. */
 export interface BulkFileOperation {
   /** `reextract` runs extraction again; `reprocess` runs the whole pipeline again. Case-insensitive. */
-  op: Choice<BulkFileOperationName>;
+  op: BulkFileOperationName;
   /** Ids of the files of the job to act on. Ids of files that are not in the job are skipped. */
   file_ids?: string[];
   /** Hold every affected file for human review after the operation. Defaults to false. */
@@ -313,7 +324,7 @@ export interface BulkFileOperationFileResult {
   /** Id of the file. */
   id: string;
   /** `done`: queued; `skipped`: not eligible or not in the job; `failed`: the operation raised an error. */
-  outcome: Extensible<BulkFileOutcome>;
+  outcome: BulkFileOutcome;
   /** Why a file was skipped or failed; empty when it is `done`. */
   reason: string;
 }

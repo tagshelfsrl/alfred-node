@@ -1,5 +1,6 @@
-import { Choice } from "./common";
 import { RemoteSourceType } from "../enums";
+
+export type { RemoteSourceType } from "../enums";
 
 /** A remote source as `GET api/source/list` returns it. Credentials are never returned. */
 export interface RemoteSource {
@@ -14,7 +15,7 @@ export interface CreateRemoteSourceRequest {
   /** Name to give the source, at most 50 characters and unique in the workspace without regard to case. */
   source_name: string;
   /** Cloud provider. */
-  type: Choice<RemoteSourceType>;
+  type: RemoteSourceType;
   /** Storage account name. Required for `azure`. */
   account_name?: string;
   /** Access key. Required for every type. For `azure` it is the storage account key. */

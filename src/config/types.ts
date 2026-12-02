@@ -1,3 +1,5 @@
+export { Environment } from "../enums";
+
 export interface AuthConfiguration {
   apiKey?: string;
   oauth?: {

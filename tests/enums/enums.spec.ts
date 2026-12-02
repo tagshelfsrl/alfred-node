@@ -277,6 +277,84 @@ describe("enums", () => {
     });
   });
 
+  describe("public annotations accept wire values", () => {
+    it("accepts literal statuses in consumer code", () => {
+      const stage: JobStage = "completed";
+      const file: FileStatus = "finished";
+      const session: SessionStatus = "open";
+      expect([stage, file, session]).toEqual([
+        JobStage.Completed,
+        FileStatus.Finished,
+        SessionStatus.Open,
+      ]);
+    });
+
+    it("keeps previously extensible annotations open to new server values", () => {
+      type CheckEach<T extends unknown[]> = {
+        [K in keyof T]: "future_server_value" extends T[K] ? true : false;
+      };
+      type Checks = CheckEach<
+        [
+          AccountStatus,
+          AuthenticationType,
+          BulkFileOutcome,
+          DatabaseStatus,
+          DataPointFieldType,
+          DataPointValidationStatus,
+          FileEventClassificationStatus,
+          FileExtractionType,
+          FileGroupRole,
+          FileInputType,
+          FileStatus,
+          JobFullPriority,
+          JobPriority,
+          JobStage,
+          SessionStatus,
+          TagDataPointDataType,
+          TagDataPointFieldType,
+          TagDataPointValueSource,
+        ]
+      >;
+      const allOpen: Checks[number] extends true ? true : false = true;
+      expect(allOpen).toBe(true);
+    });
+
+    it("keeps fixed annotations and request choices closed", () => {
+      const values: [
+        Environment,
+        JobView,
+        JobExcludableField,
+        RemoteSourceType,
+        TagExpansion,
+        ClassificationStatus,
+        BulkFileOperationName,
+      ] = [
+        "staging",
+        "full",
+        "file_urls",
+        "azure",
+        "datapoints",
+        "queued",
+        "reprocess",
+      ];
+      type Fixed =
+        | (typeof values)[number]
+        | sdk.CreateJob["priority"]
+        | sdk.FileUploadPayload["priority"];
+      const acceptsUnknown: "future_value" extends Fixed ? true : false = false;
+      expect(acceptsUnknown).toBe(false);
+      expect(values).toEqual([
+        Environment.Staging,
+        JobView.Full,
+        JobExcludableField.FileUrls,
+        RemoteSourceType.Azure,
+        TagExpansion.DataPoints,
+        ClassificationStatus.Queued,
+        BulkFileOperationName.Reprocess,
+      ]);
+    });
+  });
+
   describe("answers compare with enum members", () => {
     it("a job's stage and priority", async () => {
       const { client } = setup();

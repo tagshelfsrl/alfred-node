@@ -63,6 +63,7 @@ An enum member is the text Alfred uses, so `JobStage.Completed === "completed"` 
 - **Values Alfred sends** (answers and events) are typed as the enum or any other text. Alfred can add a value in a later release, and the library hands it to you as sent. Your code keeps compiling and running, so always handle the value you do not recognise, for example with a `default` branch.
 - **Values you send** (options) are typed as the enum member or its text, and nothing else. `{ view: JobView.Full }` and `{ view: "full" }` both compile. `{ view: "everything" }` does not.
 - **Plain text still compiles** in comparisons, so `job.stage === "completed"` keeps working. Prefer the member: the compiler cannot catch a typo inside a quoted string that is compared with an open list.
+- **Existing type annotations still accept text.** For example, `const stage: JobStage = "completed"` and `const env: Environment = "staging"` both compile without a cast. `JobStage` also accepts a stage the server adds later; `Environment` still accepts only `"staging"` or `"production"`.
 
 ```ts
 import { JobStage } from "@tagshelf/alfred";

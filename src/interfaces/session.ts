@@ -1,5 +1,6 @@
-import { Extensible } from "./common";
 import { SessionStatus } from "../enums";
+
+export type { SessionStatus } from "../enums";
 
 /** The answer of `POST api/deferred/create`. */
 export interface CreateSessionResult {
@@ -16,7 +17,7 @@ export interface GetSessionResult {
   /** When the session last changed (ISO 8601, UTC). */
   update_date: string;
   /** `open` until a job is created from it, then `closed`; `expired` when it was never used. */
-  status: Extensible<SessionStatus>;
+  status: SessionStatus;
   /** Who opened the session. Empty for an API key. */
   user_name: string;
   /** Id of the workspace the session belongs to. */
