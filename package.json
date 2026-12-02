@@ -1,6 +1,6 @@
 {
   "name": "@tagshelf/alfred",
-  "version": "1.1.9",
+  "version": "2.0.0",
   "description": "Node.js and TypeScript client for Alfred, TagShelf's document processing platform: classify documents, extract their data and follow jobs in real time.",
   "main": "lib/index.js",
   "files": [
