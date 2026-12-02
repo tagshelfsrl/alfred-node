@@ -134,7 +134,7 @@ import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 CommonJS JavaScript:
 
 ```js
-const { AlfredClient, Configuration } = require("@tagshelf/alfred");
+const { AlfredClient, Configuration, Environment } = require("@tagshelf/alfred");
 
 const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
