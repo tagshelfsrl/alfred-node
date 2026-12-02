@@ -19,14 +19,14 @@ You need an API key for your Alfred workspace. Put it in the `ALFRED_API_KEY` en
 ```ts
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { AlfredClient, Configuration, NotFoundError } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment, JobStage, JobView, NotFoundError } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
 
-`Configuration.v1("production")` points at `https://app.tagshelf.com`. Use `Configuration.v1("staging")` to test against staging, and see [configuration.md](configuration.md) for timeouts, retries and other URLs. The client has these accessors: `client.sessions`, `client.files`, `client.jobs`, `client.dataPoints`, `client.tags`, `client.search`, `client.sources`, `client.classifications` and `client.accounts`. This page uses the first four.
+`Configuration.v1(Environment.Production)` points at `https://app.tagshelf.com`. Use `Configuration.v1(Environment.Staging)` to test against staging, and see [configuration.md](configuration.md) for timeouts, retries and other URLs. The client has these accessors: `client.sessions`, `client.files`, `client.jobs`, `client.dataPoints`, `client.tags`, `client.search`, `client.sources`, `client.classifications` and `client.accounts`. This page uses the first four.
 
 Names in answers are Alfred's own snake_case names, such as `session_id` and `file_id`. See the [conventions](README.md#conventions-in-these-pages).
 
@@ -92,7 +92,13 @@ console.log(job_id);
 Processing is asynchronous. The simplest way to wait is to poll the job's `stage`:
 
 ```ts
-const ended = new Set(["completed", "failed", "invalid", "canceled", "expired"]);
+const ended = new Set<string>([
+  JobStage.Completed,
+  JobStage.Failed,
+  JobStage.Invalid,
+  JobStage.Canceled,
+  JobStage.Expired,
+]);
 
 async function waitForJob(jobId: string, intervalMs = 5000, timeoutMs = 10 * 60 * 1000) {
   const deadline = Date.now() + timeoutMs;
@@ -110,18 +116,18 @@ const job = await waitForJob(job_id);
 console.log(job.stage, `${job.finished_files} of ${job.file_count} files finished`);
 ```
 
-`ended` lists the stages after which the job does no more work unless someone restarts it. [jobs.md](jobs.md#job-stages) lists every stage. By default `jobs.get` returns the job summary, which is cheap to read often. Polling costs one request per check and counts against your rate limit, so keep the interval at a few seconds or more. To avoid polling, see [Waiting with events](#waiting-with-events).
+`ended` lists the stages after which the job does no more work unless someone restarts it. It is built from the `JobStage` enum (`JobStage.Completed` is `completed`); [jobs.md](jobs.md#job-stages) lists every stage. By default `jobs.get` returns the job summary, which is cheap to read often. Polling costs one request per check and counts against your rate limit, so keep the interval at a few seconds or more. To avoid polling, see [Waiting with events](#waiting-with-events).
 
 Check how the job ended before you read results. `completed` means the files were processed. `failed`, `invalid`, `canceled` and `expired` mean they were not. See [errors.md](errors.md) and [jobs.md](jobs.md) for what to do with each.
 
 ### Read the job and its files
 
 ```ts
-if (job.stage !== "completed") {
+if (job.stage !== JobStage.Completed) {
   throw new Error(`Job ${job_id} ended as ${job.stage}.`);
 }
 
-const fullJob = await client.jobs.get(job_id, { view: "full" });
+const fullJob = await client.jobs.get(job_id, { view: JobView.Full });
 for (const file of fullJob.files ?? []) {
   console.log(file.id, file.file_name, file.status, file.tag_name);
 }
@@ -173,8 +179,8 @@ const result = await client.files.upload({
 });
 
 const urlJob = await waitForJob(result.job_id);
-if (urlJob.stage === "completed") {
-  const detail = await client.jobs.get(result.job_id, { view: "full" });
+if (urlJob.stage === JobStage.Completed) {
+  const detail = await client.jobs.get(result.job_id, { view: JobView.Full });
   for (const file of detail.files ?? []) {
     if (file.is_processing_unit && file.is_result_ready) {
       console.log(file.file_name, await client.dataPoints.getValues(file.id));
@@ -190,11 +196,11 @@ The answer has a `job_id` and no file ids, so read the job's files to find them.
 The real-time client tells you when a job ends, so you do not poll. Subscribe before you create the job, so no event is missed.
 
 ```ts
-import { AlfredEvent, AlfredRealTimeClient } from "@tagshelf/alfred";
+import { AlfredEvent, AlfredRealTimeClient, Configuration, Environment } from "@tagshelf/alfred";
 import type { JobFinishedEvent } from "@tagshelf/alfred";
 
 const realtime = new AlfredRealTimeClient(
-  Configuration.v1("production"),
+  Configuration.v1(Environment.Production),
   process.env.ALFRED_API_KEY ?? ""
 );
 
@@ -215,13 +221,19 @@ This is the local-file flow as one program. Run it with a PDF named `invoice-104
 ```ts
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { AlfredClient, Configuration, NotFoundError } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment, JobStage, NotFoundError } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 
-const ended = new Set(["completed", "failed", "invalid", "canceled", "expired"]);
+const ended = new Set<string>([
+  JobStage.Completed,
+  JobStage.Failed,
+  JobStage.Invalid,
+  JobStage.Canceled,
+  JobStage.Expired,
+]);
 
 async function waitForJob(jobId: string, intervalMs = 5000, timeoutMs = 10 * 60 * 1000) {
   const deadline = Date.now() + timeoutMs;
@@ -250,7 +262,7 @@ async function main() {
   const { job_id } = await client.jobs.create({ session_id });
 
   const job = await waitForJob(job_id);
-  if (job.stage !== "completed") throw new Error(`Job ${job_id} ended as ${job.stage}.`);
+  if (job.stage !== JobStage.Completed) throw new Error(`Job ${job_id} ended as ${job.stage}.`);
 
   const file = await client.files.get(file_id);
   console.log(file.status, file.tag_name, file.classification_score);

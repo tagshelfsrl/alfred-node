@@ -1,6 +1,9 @@
 import { CompanyInfo, Timestamps, EventProperties } from "./base";
-import { FileEventClassificationStatus, FileEventStatus } from "./values";
-import { AlfredEvent } from "../../../enums";
+import {
+  AlfredEvent,
+  FileEventClassificationStatus,
+  FileStatus,
+} from "../../../enums";
 
 /** Fields every file event carries. */
 type FileBase = EventProperties & CompanyInfo;
@@ -70,7 +73,7 @@ export type FileStatusUpdateEvent = FileBase &
     /** The state of the file's classification. */
     classification_status: FileEventClassificationStatus;
     /** The status the file moved to. */
-    file_status: FileEventStatus;
+    file_status: FileStatus;
   };
 
 /** A file was moved to another folder. */
@@ -100,7 +103,7 @@ export type FileDoneEvent = FileBase &
     /** Id of the file. */
     file_id: string;
     /** The status of the file. */
-    file_status: FileEventStatus;
+    file_status: FileStatus;
   };
 
 /** A file linked to a job. This event carries no `creation_date` or `update_date`. */
@@ -212,7 +215,7 @@ export type FileFailedEvent = FileBase &
     /** The state of the file's classification. */
     classification_status: FileEventClassificationStatus;
     /** The failed status of the file. */
-    file_status: FileEventStatus;
+    file_status: FileStatus;
     /** The errors recorded on the file. Missing or `null` when it has no log. */
     error_messages?: string[] | null;
   };

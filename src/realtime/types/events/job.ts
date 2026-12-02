@@ -1,6 +1,5 @@
 import { CompanyInfo, Timestamps, EventProperties, Correlation } from "./base";
-import { JobEventStage } from "./values";
-import { AlfredEvent } from "../../../enums";
+import { AlfredEvent, JobStage } from "../../../enums";
 
 /** Fields every job event carries. */
 type JobBase = EventProperties &
@@ -61,7 +60,7 @@ export type JobStageUpdateEvent = JobBase & {
   /** Always `alfred_event_job_stage_update`. */
   event_name: AlfredEvent.JobStageUpdate;
   /** The stage the job moved to. */
-  stage: JobEventStage;
+  stage: JobStage;
 };
 
 /**
@@ -108,7 +107,7 @@ export type JobExpiredEvent = JobBase & {
   /** Always `alfred_event_job_expired`. */
   event_name: AlfredEvent.JobExpired;
   /** The stage the job was in when it expired. */
-  previous_stage: JobEventStage;
+  previous_stage: JobStage;
   /** When the job's current attempt started, ISO 8601 UTC text. */
   attempt_started_at: string;
   /** The number of days after which a job of this account expires. */

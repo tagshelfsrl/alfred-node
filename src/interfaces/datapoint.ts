@@ -1,15 +1,16 @@
 import { Extensible } from "./common";
+import {
+  DataPointFieldType,
+  DataPointValidationSeverity,
+  DataPointValidationSeverityName,
+  DataPointValidationStatus,
+} from "../enums";
 
-/**
- * Severity of a validation rule, as a number: `0` information, `1` warning,
- * `2` error.
- */
-export type DataPointValidationSeverity = 0 | 1 | 2;
-
-/** Overall outcome of the validation of one value. */
-export type DataPointValidationStatus = Extensible<
-  "passed" | "failed" | "skipped"
->;
+export type {
+  DataPointFieldType,
+  DataPointValidationSeverity,
+  DataPointValidationStatus,
+} from "../enums";
 
 /**
  * Outcome of one validator for one value, inside the `Results` list of a
@@ -54,7 +55,7 @@ export interface DataPointValidationSummary {
   /** Number that did not run. */
   Skipped: number;
   /** Most serious severity among the failed validators, in lower case. Left out when none failed. */
-  HighestSeverityFailed?: "info" | "warning" | "error";
+  HighestSeverityFailed?: Extensible<DataPointValidationSeverityName>;
   /** `true` when at least one failed validator blocks completion. */
   HasBlockingFailures: boolean;
 }
@@ -146,18 +147,6 @@ export interface DataPointResult {
 
 /** Clearer name for `DataPointResult`. */
 export type DataPointValue = DataPointResult;
-
-/**
- * The kind of value a data point holds. These are .NET names, not
- * snake_case, in the answers of `getDefinitions()` and `getDefinition()`.
- */
-export type DataPointFieldType = Extensible<
-  | "SimpleValue"
-  | "MultipleValues"
-  | "LineItems"
-  | "CapturedFeature"
-  | "StructuredObject"
->;
 
 /**
  * The definition of one data point of a document type, as returned by

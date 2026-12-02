@@ -1,47 +1,33 @@
-import { Extensible } from "./common";
-import { FileGroupRole, FileStatus } from "./file";
+import type { JobPriority as KnownJobPriority } from "../enums/job";
+import { Choice } from "./common";
+import {
+  BulkFileOperationName,
+  BulkFileOutcome,
+  FileGroupRole,
+  FileStatus,
+  JobExcludableField,
+  JobFullPriority,
+  JobPriority,
+  JobStage,
+  JobView,
+  SortDirection,
+} from "../enums";
 
-/** Which representation of a job the API returns. `summary` is the default. */
-export type JobView = "summary" | "full";
+export type {
+  BulkFileOperationName,
+  BulkFileOutcome,
+  JobExcludableField,
+  JobFullPriority,
+  JobPriority,
+  JobStage,
+  JobView,
+} from "../enums";
 
-/** Where a job is in its processing, as the API names the stage. */
-export type JobStage = Extensible<
-  | "queued"
-  | "started"
-  | "downloading"
-  | "downloaded"
-  | "uploading"
-  | "uploaded"
-  | "in_progress"
-  | "completed"
-  | "failed"
-  | "invalid"
-  | "canceled"
-  | "syncing"
-  | "synced"
-  | "in_revision"
-  | "waiting_to_be_sent_to_third_party"
-  | "sent_to_third_party"
-  | "pre_completion"
-  | "draft"
-  | "expired"
-  | "canceling"
-  | "restarting"
->;
-
-/** Priorities a caller can send when creating a job or uploading remote files. */
-export type JobInputPriority = "low" | "normal" | "high" | "urgent";
-
-/** Priority as the summary view sends it: lowercase. */
-export type JobPriority = Extensible<JobInputPriority>;
-
-/** Priority as the full view sends it: the same four values, capitalised. */
-export type JobFullPriority = Extensible<Capitalize<JobInputPriority>>;
-
-/** Where a file of a job is in its processing, as the API names the status. */
+/** @deprecated Use the priority type from CreateJob when annotating request values. */
+export type JobInputPriority = NonNullable<CreateJob["priority"]>;
+/** @deprecated Use FileStatus. */
 export type JobFileStatus = FileStatus;
-
-/** How a file relates to a grouped document: alone, the grouped document itself, or one of its pages. */
+/** @deprecated Use FileGroupRole. */
 export type JobFileGroupRole = FileGroupRole;
 
 /** The short job record returned by default. */
@@ -109,7 +95,7 @@ export interface JobFile {
   /** True when the file is a page or child of a parent file. */
   is_children: boolean;
   /** Whether the file stands alone, is a grouped document, or is a page of one. */
-  group_role: JobFileGroupRole;
+  group_role: FileGroupRole;
   /** Id of the group the file belongs to; left out when it has none. */
   group_id?: string;
   /** Id of the parent file; left out when the file is not a child. */
@@ -119,13 +105,13 @@ export interface JobFile {
   /** True when an automated result exists and can be read; review may still be pending. */
   is_result_ready: boolean;
   /** Current processing status. */
-  status: JobFileStatus;
+  status: FileStatus;
   /** True while the file is queued to be extracted again. */
   is_reextracting: boolean;
 }
 
 /**
- * The complete job record, returned with `view: "full"`. It has no
+ * The complete job record, returned with `view: JobView.Full`. It has no
  * `failed_files_count`, `has_confirmation_required_files` or
  * `confirmation_required_files_count`: read `has_failed_files` and the status
  * of each file instead.
@@ -236,17 +222,6 @@ export interface JobPage<T> {
   has_more: boolean;
 }
 
-/**
- * Collections of the full view that can be left out. `file_urls` and
- * `error_messages` are the names of the fields in the answer; the SDK sends the
- * names the API reads.
- */
-export type JobExcludableField =
-  | "files"
-  | "metadata"
-  | "file_urls"
-  | "error_messages";
-
 /** Options of `jobs.get`. */
 export interface GetJobOptions {
   /** `summary` (default; nothing is sent) or `full`. `full` needs an API key or the Account Admin role. */
@@ -265,7 +240,7 @@ export interface ListJobsOptions {
   /** Jobs per page, 10 to 100. */
   page_size?: number;
   /** Order by update date: `ASC` or `DESC`, in any case. Newest first when omitted. */
-  sort_direction?: "ASC" | "DESC";
+  sort_direction?: Choice<SortDirection>;
   /** First day to include. A Date is sent as its UTC calendar date; a string as given (`YYYY-MM-DD`). */
   start_date?: string | Date;
   /** Last day to include; needs a start date and cannot be in the future. */
@@ -338,11 +313,8 @@ export interface CreateJob {
   /** Password for protected PDF, zip or Office files. Refused with HTTP 400 where the feature is off. */
   password?: string;
   /** Job priority. A workspace-level override, when configured, wins over it. */
-  priority?: JobInputPriority;
+  priority?: Choice<KnownJobPriority>;
 }
-
-/** What a bulk file operation does to each chosen file. */
-export type BulkFileOperationName = "reextract" | "reprocess";
 
 /** The request of `jobs.bulkFileOperation`. */
 export interface BulkFileOperation {
@@ -353,9 +325,6 @@ export interface BulkFileOperation {
   /** Hold every affected file for human review after the operation. Defaults to false. */
   request_review?: boolean;
 }
-
-/** What happened to one file of a bulk file operation. */
-export type BulkFileOutcome = Extensible<"done" | "skipped" | "failed">;
 
 /** The result for one file of a bulk file operation. */
 export interface BulkFileOperationFileResult {

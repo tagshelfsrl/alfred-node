@@ -7,9 +7,9 @@ Use this page to read the values of one file, to read the confirmed values of ev
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
@@ -104,7 +104,7 @@ Keys are PascalCase. A key with no value is left out.
 
 | Key | Type | Always present | Meaning |
 | --- | --- | --- | --- |
-| `Status` | `"passed"`, `"failed"` or `"skipped"` | yes | Overall outcome of the run. |
+| `Status` | `DataPointValidationStatus`: `"passed"`, `"failed"` or `"skipped"` | yes | Overall outcome of the run. |
 | `ExecutedAt` | string | yes | When the validators ran (ISO 8601, UTC). |
 | `DurationMs` | number | yes | How long the whole run took, in milliseconds. |
 | `Results` | array | yes | One entry per validator, in the order they ran. |
@@ -120,14 +120,31 @@ Each entry of `Results`:
 | `Type` | string | yes | Kind of validator, such as `required`, `regex` or `custom`. |
 | `Passed` | boolean | yes | Whether the value passed. Meaningful only when `Skipped` is `false`. |
 | `Skipped` | boolean | yes | `true` when the validator did not run. That is neither a pass nor a failure. |
-| `Severity` | number | yes | `0` information, `1` warning, `2` error. |
+| `Severity` | `DataPointValidationSeverity` (number) | yes | `0` information, `1` warning, `2` error. |
 | `BlocksCompletion` | boolean | yes | Whether a failure of this validator keeps the file from completing. |
 | `Message` | string | no | Explanation from the validator. |
 | `Metadata` | object | no | Details that depend on the validator. Its keys are the validator's own and are never renamed. |
 | `DurationMs` | number | yes | How long this validator took, in milliseconds. |
 | `ScriptName`, `Runtime` | string | no | For `custom` validators: the script that ran and its runtime. |
 
-`Summary` has `Total`, `Passed`, `Failed`, `Skipped` and `HasBlockingFailures`, always present, and `HighestSeverityFailed` (`"info"`, `"warning"` or `"error"`, in lower case), left out when nothing failed.
+`Summary` has `Total`, `Passed`, `Failed`, `Skipped` and `HasBlockingFailures`, always present, and `HighestSeverityFailed` (a `DataPointValidationSeverityName`: `"info"`, `"warning"` or `"error"`, in lower case), left out when nothing failed.
+
+Compare with the enums (`DataPointValidationStatus.Failed` is `failed`, `DataPointValidationSeverity.Error` is `2`, `DataPointValidationSeverityName.Error` is `error`); every member is listed in [enums.md](enums.md).
+
+```ts
+import { DataPointValidationSeverity, DataPointValidationStatus } from "@tagshelf/alfred";
+import type { DataPointValidation } from "@tagshelf/alfred";
+
+// True when the value failed a validator whose severity is "error".
+function failedWithAnError(run: DataPointValidation): boolean {
+  return (
+    run.Status === DataPointValidationStatus.Failed &&
+    run.Results.some(
+      (result) => !result.Skipped && !result.Passed && result.Severity === DataPointValidationSeverity.Error
+    )
+  );
+}
+```
 
 #### List form
 
@@ -315,20 +332,23 @@ It returns an array of `DataPointDefinition`, one per data point.
 | `field_key` | string | yes | Stable machine key. Empty when there is none. |
 | `is_pii` | boolean | yes | Whether the data point holds personal data. |
 | `pii_mask` | string | yes | Mask applied to personal data. Empty when there is none. |
-| `field_type` | string | yes | `SimpleValue`, `MultipleValues`, `LineItems`, `CapturedFeature` or `StructuredObject`. |
+| `field_type` | `DataPointFieldType` | yes | `SimpleValue`, `MultipleValues`, `LineItems`, `CapturedFeature` or `StructuredObject`. |
 | `structured_schema` | object | no | Layout of a structured data point, when it has one. |
 | `formatters` | unknown | no | Formatting rules, when some are set. |
 | `validators` | unknown | no | Validation rules, when some are set. |
 
-`field_type` is sent as the .NET name, for example `SimpleValue`, not in snake_case. Another route of the API writes such values as `simple_value`; this route does not. `formatters` and `validators` are the rules as stored, usually a list of objects. Their inner shape depends on the rule and is not typed. When the stored rules are not valid JSON, Alfred sends the stored text as a string, so check the type before you read them.
+`field_type` is sent as the .NET name, for example `SimpleValue` (`DataPointFieldType.SimpleValue`), not in snake_case. Another route of the API writes such values as `simple_value`; this route does not. `formatters` and `validators` are the rules as stored, usually a list of objects. Their inner shape depends on the rule and is not typed. When the stored rules are not valid JSON, Alfred sends the stored text as a string, so check the type before you read them.
 
 ```ts
+import { DataPointFieldType } from "@tagshelf/alfred";
+
 const definitions = await client.dataPoints.getDefinitions(
   "0e0b6c27-9f5d-4a39-a3b3-7a9d5f9c2f11"
 );
 for (const d of definitions) {
   console.log(d.field_key, d.field_type, d.is_pii ? "personal data" : "");
 }
+const lineItems = definitions.filter((d) => d.field_type === DataPointFieldType.LineItems);
 ```
 
 | Error | When |

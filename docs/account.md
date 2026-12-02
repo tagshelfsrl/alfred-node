@@ -15,9 +15,9 @@ Every answer is returned exactly as Alfred sends it, with Alfred's own snake_cas
 ## Setup
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
@@ -33,23 +33,27 @@ Returned fields. Alfred always sends every field except where noted. A field tha
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `request_origin_ip_address` | string | The address (IP and port) your request came from, as Alfred saw it. Empty if Alfred could not tell. |
-| `authentication_type` | string | How you signed in: `ApiKey`, `Bearer` or `HMAC`. The value is sent as written here, not in snake_case. |
+| `authentication_type` | `AuthenticationType` | How you signed in: `ApiKey`, `Bearer` or `HMAC`. The value is sent as written here, not in snake_case. The member `AuthenticationType.Hmac` has the value `HMAC`. |
 | `app_id` | string | The API key's application id. All zeros unless you used an API key. |
 | `app_name` | string | The API key's application name. Empty unless you used an API key. |
 | `user_id` | string | The signed-in person's id. All zeros for an API key. |
 | `user_name` | string | The person's login name. Empty for an API key. |
 | `name` | string | The person's first name. Empty for an API key. |
 | `last_name` | string | The person's last name. Empty for an API key. |
-| `status` | string | `active`, `suspended` or `purged`. An API key reports `active`. |
+| `status` | `AccountStatus` | `active`, `suspended` or `purged`. An API key reports `active`. |
 | `roles` | string[] | The roles you hold, for example `Account Admin` or `Application`. |
 | `company_id` | string | The id of your workspace. |
 | `company_name` | string | The name of your workspace. |
 
+Compare with the `AuthenticationType` and `AccountStatus` enums (`AuthenticationType.ApiKey` is `ApiKey`, `AccountStatus.Active` is `active`); every member is listed in [enums.md](enums.md).
+
 ```ts
+import { AuthenticationType } from "@tagshelf/alfred";
+
 const me = await client.accounts.whoAmI();
 
 console.log(me.company_name, me.authentication_type);
-if (me.authentication_type === "ApiKey") console.log(me.app_name);
+if (me.authentication_type === AuthenticationType.ApiKey) console.log(me.app_name);
 ```
 
 ```json
@@ -97,12 +101,16 @@ Errors: `AuthenticationError` (401) when the credentials are not accepted. Use `
 | Field | Type | Always present | Meaning |
 | --- | --- | --- | --- |
 | `api_version` | string | yes | The API's version, four numbers separated by dots, for example `1.131.0.0`. |
-| `db_status` | string | yes | `online`: the database answers promptly. `degraded`: it answers slowly, or Azure reports it under strain. `offline`: the API cannot reach it. |
+| `db_status` | `DatabaseStatus` | yes | `online`: the database answers promptly. `degraded`: it answers slowly, or Azure reports it under strain. `offline`: the API cannot reach it. |
 | `db_reasons` | string[] | no | Why the database is not `online`. Alfred sends it to platform administrators only, so a workspace caller never receives it. |
 
+Compare with the `DatabaseStatus` enum (`DatabaseStatus.Online` is `online`); every member is listed in [enums.md](enums.md).
+
 ```ts
+import { DatabaseStatus } from "@tagshelf/alfred";
+
 const health = await client.accounts.status();
-if (health.db_status !== "online") {
+if (health.db_status !== DatabaseStatus.Online) {
   console.warn(`Alfred ${health.api_version} reports ${health.db_status}`);
 }
 ```
@@ -202,6 +210,7 @@ All five methods throw the errors described in [errors](errors.md). The ones you
 - `whoAmI()` result: the hidden, deprecated `data` property is gone.
 - `whoAmI()` result: `app_id`, `app_name` and `user_id` are always present (all-zero ids and empty strings when they do not apply).
 - `ping()`, `status()`, `registerWebhook()` and `cloudInfo()` are new.
+- `authentication_type`, `status` and `db_status` are the enums `AuthenticationType`, `AccountStatus` and `DatabaseStatus`. Plain text still compiles.
 
 ## See also
 

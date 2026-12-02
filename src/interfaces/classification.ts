@@ -1,3 +1,13 @@
+import { Choice, Extensible } from "./common";
+import {
+  ClassificationFailureCode,
+  ClassificationInputKind,
+  ClassificationInputMode,
+  ClassificationStatus,
+} from "../enums";
+
+export type { ClassificationStatus } from "../enums";
+
 /**
  * One class the text or file can be classified as. Criteria are supplied with
  * each request, so no document types need to exist in the workspace.
@@ -53,9 +63,6 @@ export interface CreateClassificationFromFile {
   correlation_id?: string;
 }
 
-/** Status of a classification request. `queued` covers every state until it completes or fails. */
-export type ClassificationStatus = "queued" | "completed" | "failed";
-
 /** A class and the score the classifier gave it. */
 export interface ClassificationPrediction {
   /** Name of the class, spelled as in the request. */
@@ -98,7 +105,7 @@ export interface ClassificationFailure {
    * be applied or the request never reached it; `canceled` when the job was
    * cancelled or expired first; `failed` for any other failure.
    */
-  code: "classification_failed" | "canceled" | "failed";
+  code: Extensible<ClassificationFailureCode>;
   /** What went wrong, in words. */
   message: string;
 }
@@ -106,7 +113,7 @@ export interface ClassificationFailure {
 /** How a file was read. Only present on file requests, once the read is recorded. */
 export interface ClassificationInput {
   /** Always `file`. */
-  kind: "file";
+  kind: Choice<ClassificationInputKind>;
   /** Size of the file in bytes. */
   bytes: number;
   /** Pages (or image frames) in the file. */
@@ -118,7 +125,7 @@ export interface ClassificationInput {
   /** True when the text was cut to the classifier's limit of 32,000 characters. */
   text_truncated: boolean;
   /** `native_text` when the file's own text was used, `ocr_text` when OCR was needed. */
-  mode: "native_text" | "ocr_text";
+  mode: Extensible<ClassificationInputMode>;
   /** Pages read with OCR. Left out by older workers. */
   ocr_pages?: number;
   /** Pages read from the file's own text. Left out by older workers. */
@@ -146,13 +153,13 @@ export interface ClassificationBase {
 /** A request waiting for its answer. Keep polling. This is also what `create` returns. */
 export interface QueuedClassification extends ClassificationBase {
   /** `queued`. */
-  status: "queued";
+  status: Choice<typeof ClassificationStatus.Queued>;
 }
 
 /** A request that has its answer. */
 export interface CompletedClassification extends ClassificationBase {
   /** `completed`. */
-  status: "completed";
+  status: Choice<typeof ClassificationStatus.Completed>;
   /** When the request finished (ISO 8601 UTC). */
   completed_at: string;
   /** The decision. */
@@ -162,7 +169,7 @@ export interface CompletedClassification extends ClassificationBase {
 /** A request that failed or was stopped. */
 export interface FailedClassification extends ClassificationBase {
   /** `failed`. */
-  status: "failed";
+  status: Choice<typeof ClassificationStatus.Failed>;
   /** When the request stopped (ISO 8601 UTC). */
   completed_at: string;
   /** Why it failed. */

@@ -3,10 +3,10 @@
 A client is built from three arguments: an environment configuration, the credentials ([authentication](authentication.md)) and optional transport settings. This page covers the first and the third, and what the client does on every request.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
 const client = new AlfredClient(
-  Configuration.v1("production"),
+  Configuration.v1(Environment.Production),
   { apiKey: process.env.ALFRED_API_KEY },
   { timeout: 30000, maxRetries: 3 }
 );
@@ -18,10 +18,10 @@ const client = new AlfredClient(
 
 | Environment | REST base URL | Real-time URL |
 | --- | --- | --- |
-| `"production"` | `https://app.tagshelf.com` | `https://sockets.tagshelf.io` |
-| `"staging"` | `https://staging.tagshelf.com` | `https://sockets.tagshelf.dev` |
+| `Environment.Production` (`"production"`) | `https://app.tagshelf.com` | `https://sockets.tagshelf.io` |
+| `Environment.Staging` (`"staging"`) | `https://staging.tagshelf.com` | `https://sockets.tagshelf.dev` |
 
-The environment is a TypeScript union, `"production" | "staging"`. From plain JavaScript, any value other than `"staging"` gives the production settings, so check the spelling.
+The environment is the `Environment` enum. The text `"production"` or `"staging"` is accepted too. Every member is listed in [enums.md](enums.md). From plain JavaScript, any value other than `"staging"` gives the production settings, so check the spelling.
 
 The result is a `ClientConfiguration` with `baseURL`, `realTimeURL`, `environment` and `version` (the API version, `1`). Pass it to `AlfredClient` for REST calls and to `AlfredRealTimeClient` for events.
 
@@ -30,9 +30,9 @@ The result is a `ClientConfiguration` with `baseURL`, `realTimeURL`, `environmen
 The second argument of `Configuration.v1` replaces either URL. Use it to point the library at another host, for example a local test server.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const configuration = Configuration.v1("staging", {
+const configuration = Configuration.v1(Environment.Staging, {
   baseURL: "https://alfred.internal.example.com",
   realTimeURL: "https://events.internal.example.com",
 });
@@ -88,11 +88,11 @@ How long it waits between attempts:
 When the retries run out you get the error of the last attempt, with Alfred's own message, for example `RateLimitError` or `ServerError`. For a 429 or 5xx answer, `error.retryAfter` holds the number of seconds Alfred asked for. The value is not capped, so you can wait longer than the client did.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
 // Fail fast: no retries and a 10 second timeout.
 const client = new AlfredClient(
-  Configuration.v1("production"),
+  Configuration.v1(Environment.Production),
   { apiKey: process.env.ALFRED_API_KEY },
   { maxRetries: 0, timeout: 10000 }
 );
@@ -128,7 +128,7 @@ The package is published as CommonJS. It ships compiled files in `lib/`, with ty
 TypeScript:
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 ```
 
 CommonJS JavaScript:
@@ -136,7 +136,7 @@ CommonJS JavaScript:
 ```js
 const { AlfredClient, Configuration } = require("@tagshelf/alfred");
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 ```
@@ -144,7 +144,7 @@ const client = new AlfredClient(Configuration.v1("production"), {
 ES module JavaScript (`.mjs`, or `"type": "module"`): Node can read the names exported by the CommonJS build, so named imports work:
 
 ```js
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 ```
 
 Everything is exported from the package root: the clients, `Configuration`, the error classes, the enums and the TypeScript types. See [compatibility](compatibility.md) for supported Node versions.

@@ -1,7 +1,6 @@
-import { Extensible } from "./common";
+import { SessionStatus } from "../enums";
 
-/** Where a deferred session stands. */
-export type SessionStatus = Extensible<"open" | "closed" | "expired">;
+export type { SessionStatus } from "../enums";
 
 /** The answer of `POST api/deferred/create`. */
 export interface CreateSessionResult {

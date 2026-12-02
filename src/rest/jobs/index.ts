@@ -1,8 +1,10 @@
 import { AlfredClient } from "..";
+import { JobExcludableField, JobFullPriority, JobView } from "../../enums/job";
 import {
   BulkFileOperation,
   BulkFileOperationResult,
   CancelJobResult,
+  Choice,
   CheckJobSourcesResult,
   CreateJob,
   CreateJobResult,
@@ -50,8 +52,8 @@ const restartAliases = aliasesFor(["redownload_remote_files"]);
  * `error_messages`; those are translated, everything else is sent as given.
  */
 const excludeTokens: Readonly<Record<string, string>> = {
-  file_urls: "fileUrls",
-  error_messages: "errorMessages",
+  [JobExcludableField.FileUrls]: "fileUrls",
+  [JobExcludableField.ErrorMessages]: "errorMessages",
 };
 
 const formatDate = (value: string | Date): string =>
@@ -62,7 +64,12 @@ type FullDetailResponse = Omit<JobFull, "priority"> & {
   priority: string | number;
 };
 
-const fullPriorityNames = ["Low", "Normal", "High", "Urgent"] as const;
+const fullPriorityNames = [
+  JobFullPriority.Low,
+  JobFullPriority.Normal,
+  JobFullPriority.High,
+  JobFullPriority.Urgent,
+] as const;
 
 const fullDetail = (data: FullDetailResponse): JobFull => {
   if (
@@ -123,23 +130,23 @@ export class Jobs {
   }
 
   /**
-   * Reads a job: its summary, or with `view: "full"` its complete record.
+   * Reads a job: its summary, or with `view: JobView.Full` its complete record.
    *
    * @param jobId - Id of the job.
    * @param options - `view` and, for the full view, `exclude`.
-   * @returns The summary by default or with `view: "summary"`; the full record with `view: "full"`.
+   * @returns The summary by default or with `view: JobView.Summary`; the full record with `view: JobView.Full`.
    * @throws {Error} When `jobId` is blank, `.` or `..`, or when the server answers with a record of the other view or of an unsupported older version.
-   * @throws {PermissionError} When `view: "full"` is asked by a caller without the Account Admin role (an API key has it).
+   * @throws {PermissionError} When `view: JobView.Full` is asked by a caller without the Account Admin role (an API key has it).
    * @throws {NotFoundError} When the job does not exist or belongs to another workspace.
    * @throws {BadRequestError} When `view` is not `summary` or `full`.
    */
   async get(
     jobId: string,
-    options?: GetJobOptions & { view?: "summary" }
+    options?: GetJobOptions & { view?: Choice<JobView.Summary> }
   ): Promise<JobSummary>;
   async get(
     jobId: string,
-    options: GetJobOptions & { view: "full" }
+    options: GetJobOptions & { view: Choice<JobView.Full> }
   ): Promise<JobFull>;
   async get(
     jobId: string,
@@ -167,12 +174,12 @@ export class Jobs {
     >(`api/job/detail/${path}`, { params });
     // Only the full view has `company_id`.
     if ("company_id" in data) {
-      if (options.view === "full") return fullDetail(data);
+      if (options.view === JobView.Full) return fullDetail(data);
       throw new Error(
-        'This server did not return a job summary. Use jobs.get(id, { view: "full" }).'
+        "This server did not return a job summary. Use jobs.get(id, { view: JobView.Full })."
       );
     }
-    if (options.view === "full") {
+    if (options.view === JobView.Full) {
       throw new Error("This server did not return a full job record.");
     }
     requireJobSummary(data);
@@ -188,14 +195,14 @@ export class Jobs {
    * @param options - Paging, sorting and filters.
    * @returns The page envelope; `has_more` tells whether to ask for the next page.
    * @throws {BadRequestError} When the paging, sort or date rules are broken (page below 1, page size outside 10 to 100, an end date without a start date, a date in the future, a start after the end), when `correlation_id` is longer than 512 characters, or when `view` is unknown.
-   * @throws {PermissionError} When `view: "full"` is asked by a caller without the Account Admin role (an API key has it).
-   * @throws {Error} When `view: "full"` is asked of a server older than Alfred 1.130.0, or an older server sends a list the SDK cannot read.
+   * @throws {PermissionError} When `view: JobView.Full` is asked by a caller without the Account Admin role (an API key has it).
+   * @throws {Error} When `view: JobView.Full` is asked of a server older than Alfred 1.130.0, or an older server sends a list the SDK cannot read.
    */
   async getAll(
-    options?: ListJobsOptions & { view?: "summary" }
+    options?: ListJobsOptions & { view?: Choice<JobView.Summary> }
   ): Promise<JobPage<JobSummary>>;
   async getAll(
-    options: ListJobsOptions & { view: "full" }
+    options: ListJobsOptions & { view: Choice<JobView.Full> }
   ): Promise<JobPage<JobFull>>;
   async getAll(
     options?: ListJobsOptions
@@ -234,9 +241,9 @@ export class Jobs {
     if ("items" in data) return data;
 
     // Before Alfred 1.130.0 a page was `{ result, total, is_empty }`.
-    if (wire.view === "full") {
+    if (wire.view === JobView.Full) {
       throw new Error(
-        'This server only lists job summaries. Use jobs.getAll(), then jobs.get(id, { view: "full" }) for individual jobs.'
+        "This server only lists job summaries. Use jobs.getAll(), then jobs.get(id, { view: JobView.Full }) for individual jobs."
       );
     }
     const page = wire.page ?? 1;

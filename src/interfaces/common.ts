@@ -6,3 +6,10 @@
  * you do not recognise, for example with a `default` branch.
  */
 export type Extensible<T extends string> = T | (string & {});
+
+/**
+ * A value the caller sends from a fixed list: the enum member, or the same
+ * value as plain text. `Choice<JobView>` accepts `JobView.Full` and `"full"`,
+ * and refuses anything that is not in the list.
+ */
+export type Choice<E extends string> = E | `${E}`;

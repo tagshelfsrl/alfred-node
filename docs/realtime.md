@@ -18,15 +18,15 @@ Use real-time events when many jobs are in flight or when you want to react to i
 ## Setup
 
 ```ts
-import { AlfredRealTimeClient, Configuration } from "@tagshelf/alfred";
+import { AlfredRealTimeClient, Configuration, Environment } from "@tagshelf/alfred";
 
 const realtime = new AlfredRealTimeClient(
-  Configuration.v1("production"),
+  Configuration.v1(Environment.Production),
   process.env.ALFRED_API_KEY ?? ""
 );
 ```
 
-The constructor starts connecting in the background and returns at once. The client is not connected yet when it returns. The server address is `realTimeURL` of the configuration (`https://sockets.tagshelf.io` in production, `https://sockets.tagshelf.dev` in staging). Override it with `Configuration.v1("production", { realTimeURL })`. See [configuration](configuration.md).
+The constructor starts connecting in the background and returns at once. The client is not connected yet when it returns. The server address is `realTimeURL` of the configuration (`https://sockets.tagshelf.io` in production, `https://sockets.tagshelf.dev` in staging). Override it with `Configuration.v1(Environment.Production, { realTimeURL })`. See [configuration](configuration.md).
 
 Only API keys work with the real-time client. The key is sent in the query string of the connection address (`?apiKey=...`), so it can appear in logs of proxies on the way. The client keeps the key out of its own errors, its `console.error` output and the output of `console.log(realtime)` (which prints only `realTimeURL` and `connected`).
 
@@ -49,13 +49,13 @@ You do not have to wait before you subscribe: register your callbacks first, the
 
 ### A whole stream
 
-Alfred sends every event on one of three streams. Each of these methods subscribes to one stream:
+Alfred sends every event on one of three streams, named by the `EventType` enum. Each of these methods subscribes to one stream:
 
 | Method | Stream | Callback receives |
 | --- | --- | --- |
-| `onJobEvent(callback)` | `job_event` | `JobEvent` |
-| `onFileEvent(callback)` | `file_event` | `FileEvent` |
-| `onBulkTaskEvent(callback)` | `bulk_task_event` | `BulkTaskEvent` |
+| `onJobEvent(callback)` | `job_event` (`EventType.JobEvent`) | `JobEvent` |
+| `onFileEvent(callback)` | `file_event` (`EventType.FileEvent`) | `FileEvent` |
+| `onBulkTaskEvent(callback)` | `bulk_task_event` (`EventType.BulkTaskEvent`) | `BulkTaskEvent` |
 
 Alfred sends nothing on `bulk_task_event` today, so a callback registered with `onBulkTaskEvent` is never called. The method is kept so that code that uses it keeps working.
 
@@ -74,10 +74,11 @@ realtime.onFileEvent((event: FileEvent) => {
 `JobEvent` and `FileEvent` are unions that are told apart by `event_name`, so a check on `event_name` gives you the fields of that event:
 
 ```ts
+import { AlfredEvent } from "@tagshelf/alfred";
 import type { FileEvent } from "@tagshelf/alfred";
 
 realtime.onFileEvent((event: FileEvent) => {
-  if (event.event_name === "alfred_event_file_failed") {
+  if (event.event_name === AlfredEvent.FileFailed) {
     console.log(event.file_id, event.error_messages ?? []);
   }
 });
@@ -85,7 +86,7 @@ realtime.onFileEvent((event: FileEvent) => {
 
 ### One kind of event
 
-`on(eventName, callback)` subscribes to one event. `eventName` is a member of `AlfredEvent`, the same text as a string, or a stream name.
+`on(eventName, callback)` subscribes to one event. `eventName` is a member of `AlfredEvent`, the same text as a string, or a stream name (a member of `EventType`).
 
 ```ts
 import { AlfredEvent } from "@tagshelf/alfred";
@@ -100,7 +101,7 @@ realtime.on<FileDoneEvent>("alfred_event_file_done", (event) => {
 });
 ```
 
-Alfred has no per-event subscription: the SDK listens to the three streams and calls your callback only for payloads whose `event_name` matches. Every event of a stream still travels over the connection.
+Prefer the member. The text form is for code that receives an event name as data. Alfred has no per-event subscription: the SDK listens to the three streams and calls your callback only for payloads whose `event_name` matches. Every event of a stream still travels over the connection.
 
 Rules:
 
@@ -109,6 +110,36 @@ Rules:
 - `off(eventName, callback?)` removes one callback, or every callback of the name when you leave the callback out.
 - A name that Alfred never sends is accepted and its callback is never called.
 - A payload that is not an object, or has no text `event_name`, reaches only the callbacks of its stream.
+
+### Comparing states
+
+The stage of a job and the status of a file are the same enums the REST API uses: `JobStage` and `FileStatus`. Compare with a member, as you would with the answer of `jobs.get` or `files.get`.
+
+```ts
+import { AlfredEvent, FileStatus, JobStage } from "@tagshelf/alfred";
+import type { FileStatusUpdateEvent, JobStageUpdateEvent } from "@tagshelf/alfred";
+
+realtime.on<JobStageUpdateEvent>(AlfredEvent.JobStageUpdate, (event) => {
+  switch (event.stage) {
+    case JobStage.Completed:
+      console.log("job completed:", event.job_id);
+      break;
+    case JobStage.Failed:
+    case JobStage.Invalid:
+      console.log("job did not finish:", event.job_id, event.stage);
+      break;
+    default:
+      // On its way, or a stage this version of the library does not know yet.
+      break;
+  }
+});
+
+realtime.on<FileStatusUpdateEvent>(AlfredEvent.FileStatusUpdate, (event) => {
+  if (event.file_status === FileStatus.ConfirmationRequired) {
+    console.log("file is waiting for review:", event.file_id);
+  }
+});
+```
 
 ### Events sent under another name before Alfred 1.131.0
 
@@ -188,7 +219,7 @@ All job events also carry the fields below, with `job_id` and the two dates alwa
 | Field | Type | Always present | Meaning |
 | --- | --- | --- | --- |
 | `job_id` | string | yes | The job. |
-| `correlation_id` | string or `null` | no | The correlation id the caller gave the job. |
+| `correlation_id` | string or `null` | no | The correlation id the caller gave the job, as sent in `jobs.create` or `files.upload`. Use it to match the event to your own record. See [jobs.md](jobs.md#correlation-ids). |
 | `creation_date` | string (date) | yes | When the job was created. |
 | `update_date` | string (date) | yes | When the job was last updated. |
 
@@ -201,13 +232,13 @@ Fields of single events:
 | create, exceeded retries | `metadata` | string or `null` | no | The job's metadata as JSON text. |
 | create, exceeded retries | `file_count` | number | yes | Files in the job. |
 | create, exceeded retries | `file_urls` | string[] | yes | The input URLs. May be empty. |
-| stage update | `stage` | string | yes | The stage the job moved to. One of `queued`, `started`, `downloading`, `downloaded`, `uploading`, `uploaded`, `in_progress`, `completed`, `failed`, `invalid`, `canceled`, `syncing`, `synced`, `in_revision`, `waiting_to_be_sent_to_third_party`, `sent_to_third_party`, `pre_completion`, `draft`, `expired`, `canceling`, `restarting`. |
+| stage update | `stage` | `JobStage` | yes | The stage the job moved to. One of `queued`, `started`, `downloading`, `downloaded`, `uploading`, `uploaded`, `in_progress`, `completed`, `failed`, `invalid`, `canceled`, `syncing`, `synced`, `in_revision`, `waiting_to_be_sent_to_third_party`, `sent_to_third_party`, `pre_completion`, `draft`, `expired`, `canceling`, `restarting`. |
 | failed, invalid, exceeded retries | `retries` | number | yes | How many times the job was retried. |
 | failed, invalid, exceeded retries | `exceeded_retries` | boolean | yes | Whether the retries are used up. |
 | failed, invalid, exceeded retries, cancelled | `error_messages` | string[] | no | The errors recorded on the job. |
 | invalid | `has_broken_input_sources` | boolean | yes | Whether an input URL could not be read. |
 | cancelled | `cancellation_reason` | string or `null` | no | Why the job was canceled. |
-| expired | `previous_stage` | string | yes | The stage the job was in (same values as `stage`). |
+| expired | `previous_stage` | `JobStage` | yes | The stage the job was in (same values as `stage`). |
 | expired | `attempt_started_at` | string (date) | yes | When the current attempt started. |
 | expired | `expiration_days` | number | yes | The number of days after which a job of the account expires. |
 
@@ -217,7 +248,7 @@ Fields of single events:
 | --- | --- | --- | --- | --- |
 | `file_id` | string | yes | all file events except those that carry `file_log_id` | The file. |
 | `file_log_id` | string | yes | property, category and extracted data events (and the unsent update event) | The file's log entry the change belongs to. |
-| `job_id` | string or `null` | no | all file events except decomposed | The job the file belongs to. Always present on `alfred_event_file_added_to_job`. |
+| `job_id` | string or `null` | no | all file events except decomposed | The job the file belongs to. Always present on `alfred_event_file_added_to_job`. File events do not carry the job's correlation id: read the job with `jobs.get(job_id)` when you need it. |
 | `creation_date`, `update_date` | string (date) | yes | all file events except added to job, change tag and remove tag | The dates of the file. For property, category and extracted data events, the dates of that entry. |
 | `file_name`, `file_name_without_extension` | string | yes | move events, decomposed | The name, with and without extension. |
 | `blob_name`, `blob_url` | string | yes | status update, done, failed, move events, decomposed | The file in storage. |
@@ -225,8 +256,8 @@ Fields of single events:
 | `tag_id`, `tag_name` | string or `null` | no | status update, done, failed | The document type. Missing or `null` while the file has none. |
 | `manual_classification` | boolean | yes | status update | Whether a person chose the type. |
 | `classification_score` | number | yes | status update, failed, change tag, remove tag | The classifier's confidence, 0 to 1. |
-| `classification_status` | string | yes | status update, failed | `waiting`, `classified`, `no_tag` or `failed`. |
-| `file_status` | string | yes | status update, done, failed | The status of the file. See below. |
+| `classification_status` | `FileEventClassificationStatus` | yes | status update, failed | `waiting`, `classified`, `no_tag` or `failed`. |
+| `file_status` | `FileStatus` | yes | status update, done, failed | The status of the file. See below. |
 | `error_messages` | string[] or `null` | no | failed | The errors on the file's log. Missing when the file has no log. |
 | `previous_tag_id` | string | yes | change tag | The type before. `00000000-0000-0000-0000-000000000000` when there was none. |
 | `previous_tag_name` | string or `null` | no | change tag | The name of that type. |
@@ -240,7 +271,9 @@ Fields of single events:
 | `content` | string or `null` | no | extracted data create and delete | The extracted content, often JSON text. |
 | `provider` | string or `null` | no | extracted data create and delete | The extractor that produced it. |
 
-`file_status` is one of `uploaded`, `metadata`, `pre_processing`, `pre_processed`, `decomposing`, `decomposed`, `transforming`, `transformed`, `classifying`, `classified`, `indexing`, `indexed`, `extracting`, `extracted`, `confirmation_required`, `confirmation_submitted`, `confirmed`, `finished`, `re_tagged`, `tag_removed`, `failed_classification`, `deleted`, `duplicate`, `waiting_to_be_sent_to_third_party`, `sent_to_third_party`, `re_queued`, `failed_extraction`, `failed_to_send_to_third_party`, `failed_file_operation`, `failed_transformation`, `failed_job`, `canceled_job`, `requeued_for_extraction`, `pending_job_validation`, `preparing`, `prepared` or `password_required`.
+`file_status` is a `FileStatus` and is one of `uploaded`, `metadata`, `pre_processing`, `pre_processed`, `decomposing`, `decomposed`, `transforming`, `transformed`, `classifying`, `classified`, `indexing`, `indexed`, `extracting`, `extracted`, `confirmation_required`, `confirmation_submitted`, `confirmed`, `finished`, `re_tagged`, `tag_removed`, `failed_classification`, `deleted`, `duplicate`, `waiting_to_be_sent_to_third_party`, `sent_to_third_party`, `re_queued`, `failed_extraction`, `failed_to_send_to_third_party`, `failed_file_operation`, `failed_transformation`, `failed_job`, `canceled_job`, `requeued_for_extraction`, `pending_job_validation`, `preparing`, `prepared` or `password_required`.
+
+Compare with the enums (`JobStage.Completed` is `completed`, `FileStatus.Finished` is `finished`, `FileEventClassificationStatus` has the four values above); every member is listed in [enums.md](enums.md).
 
 Document types are called "tags" in field names. See [document types](document-types.md).
 
@@ -317,7 +350,7 @@ What to do:
 
 - Payload names. Version 1 renamed every key to camelCase (`eventName`, `jobId`, `tagBeingRemovedId`, `fileNameWithoutExtension`). Version 2 does not rename anything: use `event_name`, `job_id`, `tag_being_removed_id`, `file_name_without_extension`. This applies to `AlfredEvent` checks in your callbacks too: compare `event.event_name`, not `event.eventName`.
 - Dates. Version 1 turned `creationDate`, `updateDate` and `timestamp` into `Date` objects. Version 2 keeps them as ISO 8601 text (`creation_date`, `update_date`, `timestamp`), and so does `attempt_started_at`, which version 1 already left as text. Wrap a value in `new Date(...)` where you need a `Date`. A date with no timezone designator now has `Z` appended, which is how version 1 read it too.
-- Types. `tag_id` and `tag_name` are typed as possibly missing or `null`. `stage`, `previous_stage`, `file_status` and `classification_status` list the values Alfred sends today and accept any other text, because Alfred can add values. The `eventId` and `eventTime` fields of the version 1 types and the misspelt `bloUrl` are gone: Alfred never sent them on a socket.
+- Types. `tag_id` and `tag_name` are typed as possibly missing or `null`. `stage` and `previous_stage` are a `JobStage`, `file_status` is a `FileStatus` and `classification_status` is a `FileEventClassificationStatus`. Each is an enum that also accepts any other text, because Alfred can add values, so keep a branch for a value you do not know. Plain text still compiles in a comparison; see [enums.md](enums.md). The `eventId` and `eventTime` fields of the version 1 types and the misspelt `bloUrl` are gone: Alfred never sent them on a socket.
 - Unchanged: the method names, additive subscriptions, the error handling, the connection lifecycle and the removal of the API key from errors and output.
 
 ## See also

@@ -219,9 +219,9 @@ describe("rest: jobs", () => {
       const { client, jobs } = setup();
       client._http.get = mockRequest(client, { data: fullData() });
 
-      await expect(jobs.get(JOB_ID)).rejects.toThrow(/view: "full"/);
+      await expect(jobs.get(JOB_ID)).rejects.toThrow(/view: JobView\.Full/);
       await expect(jobs.get(JOB_ID, { view: "summary" })).rejects.toThrow(
-        /view: "full"/
+        /view: JobView\.Full/
       );
     });
 

@@ -1,5 +1,6 @@
-/** The cloud providers `sources.create` accepts. */
-export type RemoteSourceType = "aws" | "digital_ocean" | "azure";
+import { RemoteSourceType } from "../enums";
+
+export type { RemoteSourceType } from "../enums";
 
 /** A remote source as `GET api/source/list` returns it. Credentials are never returned. */
 export interface RemoteSource {

@@ -18,7 +18,7 @@ This page lists every change, area by area, so you can migrate from it alone. It
 
 | What you will notice | Details |
 | --- | --- |
-| `jobs.get(jobId)` returns a short summary. `files`, `metadata`, `file_urls` and `error_messages` need `jobs.get(jobId, { view: "full" })`. | Alfred 1.130.0 changed the API this way, so 1.1.8 already receives the summary from a current Alfred. See [jobs](jobs.md). |
+| `jobs.get(jobId)` returns a short summary. `files`, `metadata`, `file_urls` and `error_messages` need `jobs.get(jobId, { view: JobView.Full })`. | Alfred 1.130.0 changed the API this way, so 1.1.8 already receives the summary from a current Alfred. See [jobs](jobs.md). |
 | `jobs.getAll` returns a page (`items`, `page`, `page_size`, `total`, `has_more`). | [jobs](jobs.md) |
 | `accounts.whoAmI()` returns the account itself. In 1.1.8 it returned the whole HTTP response and the account was under `.data`. | [account](account.md) |
 | `files.upload` (files at URLs) returns the job it created (`job_id`, `correlation_id`). In 1.1.8 it sent some field names the API does not read. | [files](files.md) |
@@ -165,7 +165,7 @@ New methods: `getAll`, `getEvents`, `getVersions`, `share`, `changeType`, `reext
 | `JobPage`: `pageSize`, `hasMore` | `page_size`, `has_more` (`items`, `page` and `total` are the same) |
 | `restart` option `redownloadRemoteFiles` | `redownload_remote_files` |
 | `checkSources` answer `unavailableUrls` | `unavailable_urls` |
-| `JobResult` (type) | Still exported as a deprecated alias of `JobFull`. `jobs.get(jobId)` returns a `JobSummary`, and `JobFull` only with `{ view: "full" }`. |
+| `JobResult` (type) | Still exported as a deprecated alias of `JobFull`. `jobs.get(jobId)` returns a `JobSummary`, and `JobFull` only with `{ view: JobView.Full }`. |
 
 New method: `bulkFileOperation`. See [jobs](jobs.md).
 
@@ -219,6 +219,34 @@ New in version 2: the types `WebhookDelivery`, `WebhookUrlVerification` and the 
 
 New methods: `ping`, `status`, `registerWebhook` and `cloudInfo`. See [account](account.md).
 
+### Lists of values are enums
+
+Version 1 typed a job's stage, a file's status and similar fields as plain text, and only event names had an enum (`AlfredEvent`). Version 2 exports an enum for every fixed list: `JobStage`, `FileStatus`, `SessionStatus`, `JobView`, `JobPriority`, `ClassificationStatus`, `Environment` and the others in [enums.md](enums.md). The REST API and real-time events use the same ones.
+
+Comparisons and options keep working: a member's value is the text Alfred sends, so `job.stage === "completed"`, `{ view: "full" }` and `Configuration.v1("production")` still compile and behave as before. Move to the members as you touch the code, starting with state comparisons, because the compiler catches a misspelt member and cannot catch a misspelt string:
+
+```ts
+import { JobStage, SessionStatus } from "@tagshelf/alfred";
+
+const job = await client.jobs.get(jobId);
+if (job.stage === JobStage.Completed) console.log("done");
+
+const session = await client.sessions.get(sessionId);
+if (session.status !== SessionStatus.Open) console.log("this session cannot take more files");
+```
+
+You do not need to change variables annotated with `Environment`. The type still accepts `"staging"` and `"production"`; the enum members are another way to write those same values:
+
+```ts
+import { Configuration, Environment } from "@tagshelf/alfred";
+
+const fixed: Environment = Environment.Staging;
+const fromSettings: Environment = process.env.ALFRED_ENV === "staging" ? "staging" : "production";
+
+const configuration = Configuration.v1(fromSettings);
+console.log(fixed, configuration.baseURL);
+```
+
 ## New areas
 
 There is nothing to migrate in these, because version 1 did not have them: `client.tags` (document types, [document-types](document-types.md)), `client.search` ([search](search.md)) and `client.sources` (remote sources, [sources](sources.md)).
@@ -242,7 +270,9 @@ for (const file of job.files ?? []) {
 Version 2:
 
 ```ts
-const job = await client.jobs.get(jobId, { view: "full" });
+import { JobView } from "@tagshelf/alfred";
+
+const job = await client.jobs.get(jobId, { view: JobView.Full });
 console.log(job.file_sources_count, job.correlation_id, job.file_urls);
 for (const file of job.files ?? []) {
   console.log(file.file_name, file.tag_name, file.is_result_ready);
@@ -292,8 +322,10 @@ realtime.onJobEvent((event) => {
 Version 2:
 
 ```ts
+import { AlfredEvent } from "@tagshelf/alfred";
+
 realtime.onJobEvent((event) => {
-  if (event.event_name === "alfred_event_job_finished") {
+  if (event.event_name === AlfredEvent.JobFinished) {
     console.log(event.job_id, new Date(event.update_date).toISOString());
   }
 });
@@ -308,13 +340,13 @@ The date is the change that the compiler reports as "property does not exist" (a
 3. Search your plain JavaScript files for the old names. Search for the specific names in the tables (`fileSourcesCount`, `isResultReady`, `sessionId`, `eventName`). Do not run a global replace of a name that is also yours: `correlationId` is the name of `error.correlationId` and of your own variables, and `jobId` and `fileId` are parameter names that stay.
 4. Review code that reads your own `metadata` keys and validation blocks ([Keys you own](#keys-you-own) and [Data points](#data-points)). The compiler cannot find these.
 5. Run your tests with `node --throw-deprecation`. Replace each old option spelling the run reports, until it passes. These still work in version 2, so this step can follow the release.
-6. Run against staging (`Configuration.v1("staging")`) before you deploy.
+6. Run against staging (`Configuration.v1(Environment.Staging)`) before you deploy.
 
 ## What did not change
 
 - Method names, class names and accessors: `client.sessions`, `client.files`, `client.jobs`, `client.dataPoints`, `client.classifications`, `client.accounts`, `AlfredRealTimeClient`.
 - Positional parameters such as `fileId`, `jobId`, `sessionId` in `sessions.get(sessionId)` and `tagId`.
-- The configuration: `Configuration.v1("production")`, `apiKey`, `oauth`, `hmac`, `timeout`, `maxRetries`, `baseURL`, `realTimeURL`, and the `ALFRED_API_KEY` variable.
+- The configuration: `Configuration.v1("production")` (now also `Configuration.v1(Environment.Production)`), `apiKey`, `oauth`, `hmac`, `timeout`, `maxRetries`, `baseURL`, `realTimeURL`, and the `ALFRED_API_KEY` variable.
 - The error classes and their properties (`status`, `correlationId`, `retryAfter`, `maxBytes`), and which errors each call throws. See [errors](errors.md).
 - Timeouts and retries: only reads are retried, with the same defaults. See [configuration](configuration.md).
 - The real-time methods (`onJobEvent`, `onFileEvent`, `on`, `off`, `waitUntilConnected`, the connection callbacks) and the `AlfredEvent` names.

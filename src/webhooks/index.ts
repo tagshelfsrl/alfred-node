@@ -1,3 +1,6 @@
+import { EventType } from "../config/constants";
+import { WebhookRequestType } from "../enums";
+import { Choice } from "../interfaces";
 import { FileEvent, JobEvent } from "../realtime/types";
 
 /**
@@ -14,7 +17,7 @@ export type WebhookDelivery<T = JobEvent | FileEvent> = {
   /** A short random id of the event (12 characters). Use it to spot a duplicate delivery. */
   event_id: string;
   /** The stream the event belongs to. */
-  event_type: "job_event" | "file_event";
+  event_type: Choice<EventType.JobEvent | EventType.FileEvent>;
   /**
    * When Alfred wrapped the event, in seconds since 1970-01-01 UTC (a number
    * with a fraction). It is a number here, not text as in the event's dates.
@@ -40,7 +43,7 @@ export type WebhookUrlVerification = {
   /** A random text the endpoint must send back. */
   challenge: string;
   /** Always `url_verification`. */
-  type: "url_verification";
+  type: Choice<WebhookRequestType.UrlVerification>;
 };
 
 /**
@@ -55,7 +58,8 @@ export const isUrlVerification = (
 ): body is WebhookUrlVerification =>
   body !== null &&
   typeof body === "object" &&
-  (body as Record<string, unknown>).type === "url_verification" &&
+  (body as Record<string, unknown>).type ===
+    WebhookRequestType.UrlVerification &&
   typeof (body as Record<string, unknown>).challenge === "string" &&
   typeof (body as Record<string, unknown>).token === "string";
 

@@ -20,9 +20,9 @@ import type {
 Register the URL with `client.accounts.registerWebhook(url)`. It is documented in [account](account.md). The URL must be an absolute HTTPS URL of at most 300 characters, and the call needs an API key of the account.
 
 ```ts
-import { AlfredClient, Configuration } from "@tagshelf/alfred";
+import { AlfredClient, Configuration, Environment } from "@tagshelf/alfred";
 
-const client = new AlfredClient(Configuration.v1("production"), {
+const client = new AlfredClient(Configuration.v1(Environment.Production), {
   apiKey: process.env.ALFRED_API_KEY,
 });
 
@@ -45,7 +45,7 @@ Your endpoint must answer within 15 seconds with a 2xx status, sending the chall
 
 | Function | What it does |
 | --- | --- |
-| `isUrlVerification(body)` | Type guard. Requires `type` to equal `url_verification` and both `challenge` and `token` to be strings. This checks the body’s shape, not the sender’s identity. |
+| `isUrlVerification(body)` | Type guard. Requires `type` to equal `url_verification` (`WebhookRequestType.UrlVerification`) and both `challenge` and `token` to be strings. This checks the body’s shape, not the sender’s identity. |
 | `urlVerificationResponse(body)` | Returns `{ challenge }`, the object to send back as JSON. |
 
 A complete minimal receiver, with only Node's `http` module:
@@ -53,6 +53,7 @@ A complete minimal receiver, with only Node's `http` module:
 ```ts
 import { createServer } from "http";
 import {
+  AlfredEvent,
   isUrlVerification,
   urlVerificationResponse,
 } from "@tagshelf/alfred";
@@ -93,7 +94,17 @@ const server = createServer((request, response) => {
 
     // Answer at once, then work on the event.
     response.writeHead(200).end();
-    console.log(body.event_id, body.event.event_name);
+    switch (body.event.event_name) {
+      case AlfredEvent.JobFinished:
+        console.log("job finished:", body.event_id);
+        break;
+      case AlfredEvent.FileDone:
+        console.log("file done:", body.event_id);
+        break;
+      default:
+        // An event this receiver does not act on.
+        break;
+    }
   });
 });
 
@@ -123,10 +134,12 @@ A delivery is the whole envelope Alfred wraps around an event:
 | Field | Type | Always present | Meaning |
 | --- | --- | --- | --- |
 | `event_id` | string | yes | A random id of 12 characters, made when the event was wrapped. |
-| `event_type` | `job_event` or `file_event` | yes | The stream the event belongs to. |
+| `event_type` | `EventType.JobEvent` (`job_event`) or `EventType.FileEvent` (`file_event`) | yes | The stream the event belongs to. |
 | `event_time` | number | yes | When the envelope was made, in seconds since 1970-01-01 UTC, with a fraction. A number, not text. Use `timestamp` inside `event` for the time of the event. |
 | `event` | object | yes | The event. The fields are the ones in [real-time events](realtime.md#payload-fields). |
 | `sequence` | number | no | The position of the event in the history of its file, increasing. Sent only for events written by Alfred's atomic file status path. |
+
+Inside `event`, the stage of a job is a `JobStage`, the status of a file is a `FileStatus` and its classification status is a `FileEventClassificationStatus`, as in the socket events. Compare with the members, for example `event.stage === JobStage.Completed`; every member is listed in [enums.md](enums.md).
 
 The type is `WebhookDelivery<T>`. `T` is the type of `event`. It defaults to any job or file event, and you can narrow it, for example `WebhookDelivery<FileDoneEvent>`.
 

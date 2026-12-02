@@ -1,4 +1,4 @@
-export type Environment = "staging" | "production";
+export { Environment } from "../enums";
 
 export interface AuthConfiguration {
   apiKey?: string;

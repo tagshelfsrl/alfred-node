@@ -32,3 +32,17 @@ Please do not include real API keys, tokens or customer documents. Use made-up v
 - The client never prints credentials when it is logged or serialized.
 - The client refuses redirects to another host.
 - Ids and file names that come from outside are encoded, or reduced to a bare name, before the client uses them.
+
+### WebSocket dependency in npm applications
+
+If `npm audit --omit=dev` reports [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) through `socket.io-client` → `engine.io-client`, add this override to your application's root `package.json`. npm does not inherit overrides from installed libraries.
+
+```json
+{
+  "overrides": {
+    "engine.io-client@6.6.x": { "ws": "^8.23.1" }
+  }
+}
+```
+
+Run `npm install` to update your lockfile, then verify with `npm ls ws` and `npm audit --omit=dev`. Remove the override once your dependency tree resolves a patched `ws` without it.

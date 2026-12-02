@@ -1,4 +1,16 @@
-import { Extensible } from "./common";
+import {
+  TagDataPointDataType,
+  TagDataPointFieldType,
+  TagDataPointValueSource,
+  TagExpansion,
+} from "../enums";
+
+export type {
+  TagDataPointDataType,
+  TagDataPointFieldType,
+  TagDataPointValueSource,
+  TagExpansion,
+} from "../enums";
 
 /** One document type as `GET api/tags` lists it. */
 export interface TagListItem {
@@ -56,25 +68,6 @@ export interface TagPage {
   page_size: number;
 }
 
-/** Kind of value a data point holds. */
-export type TagDataPointDataType = Extensible<
-  "decimal" | "string" | "date_time" | "boolean" | "integer"
->;
-
-/** Shape of a data point's value. */
-export type TagDataPointFieldType = Extensible<
-  | "simple_value"
-  | "multiple_values"
-  | "line_items"
-  | "captured_feature"
-  | "structured_object"
->;
-
-/** Where the value of a data point comes from. */
-export type TagDataPointValueSource = Extensible<
-  "none" | "system" | "data" | "user" | "visual"
->;
-
 /**
  * A data point (a field Alfred extracts) of a document type. Without
  * `expand=datapoints` only `id`, `name` and `field_key` are sent, and hidden
@@ -103,9 +96,6 @@ export interface TagDataPoint {
   /** Whether reviewers cannot edit the value. Only with `expand=datapoints`. */
   read_only?: boolean;
 }
-
-/** What `expand` can ask for when reading one document type. */
-export type TagExpansion = "datapoints" | "visual_extraction";
 
 /** Options for reading one document type. */
 export interface GetTagOptions {

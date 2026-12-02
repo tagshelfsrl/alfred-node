@@ -1,4 +1,4 @@
-import { Environment } from "./types";
+import { Environment } from "../enums";
 
 export interface ClientConfiguration {
   baseURL: string;
@@ -21,7 +21,7 @@ export class Configuration {
     env: Environment,
     overrides?: ClientConfigurationOverrides
   ): ClientConfiguration {
-    if (env === "staging") {
+    if (env === Environment.Staging) {
       return {
         baseURL: overrides?.baseURL
           ? overrides.baseURL
@@ -30,7 +30,7 @@ export class Configuration {
           ? overrides.realTimeURL
           : "https://sockets.tagshelf.dev",
         version: 1,
-        environment: "staging",
+        environment: Environment.Staging,
       };
     }
 
@@ -42,7 +42,7 @@ export class Configuration {
         ? overrides.realTimeURL
         : "https://sockets.tagshelf.io",
       version: 1,
-      environment: "production",
+      environment: Environment.Production,
     };
   }
 }

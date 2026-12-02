@@ -1,10 +1,10 @@
-import { Extensible } from "./common";
+import { AccountStatus, AuthenticationType, DatabaseStatus } from "../enums";
 
-/** How a caller proved who it is. */
-export type AuthenticationType = Extensible<"ApiKey" | "Bearer" | "HMAC">;
-
-/** Whether an account may use Alfred. */
-export type AccountStatus = Extensible<"active" | "suspended" | "purged">;
+export type {
+  AccountStatus,
+  AuthenticationType,
+  DatabaseStatus,
+} from "../enums";
 
 /** The answer of `GET api/tagshelf/who-am-i`. */
 export interface WhoAmIResult {
@@ -39,9 +39,6 @@ export interface PingResult {
   /** Name of the caller: the application's name for an API key, the login name for a person. */
   pong: string;
 }
-
-/** How well the API's database is working. */
-export type DatabaseStatus = Extensible<"online" | "degraded" | "offline">;
 
 /** The answer of `GET api/tagshelf/status`. */
 export interface StatusResult {
