@@ -302,10 +302,14 @@ describe("enums", () => {
           DataPointFieldType,
           DataPointValidationStatus,
           FileEventClassificationStatus,
+          sdk.FileEventStatus,
           FileExtractionType,
           FileGroupRole,
           FileInputType,
           FileStatus,
+          sdk.JobEventStage,
+          sdk.JobFileGroupRole,
+          sdk.JobFileStatus,
           JobFullPriority,
           JobPriority,
           JobStage,
@@ -328,6 +332,7 @@ describe("enums", () => {
         TagExpansion,
         ClassificationStatus,
         BulkFileOperationName,
+        sdk.JobInputPriority,
       ] = [
         "staging",
         "full",
@@ -336,6 +341,7 @@ describe("enums", () => {
         "datapoints",
         "queued",
         "reprocess",
+        "high",
       ];
       type Fixed =
         | (typeof values)[number]
@@ -351,6 +357,7 @@ describe("enums", () => {
         TagExpansion.DataPoints,
         ClassificationStatus.Queued,
         BulkFileOperationName.Reprocess,
+        JobPriority.High,
       ]);
     });
   });

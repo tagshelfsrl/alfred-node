@@ -23,6 +23,13 @@ export type {
   JobView,
 } from "../enums";
 
+/** @deprecated Use the priority type from CreateJob when annotating request values. */
+export type JobInputPriority = NonNullable<CreateJob["priority"]>;
+/** @deprecated Use FileStatus. */
+export type JobFileStatus = FileStatus;
+/** @deprecated Use FileGroupRole. */
+export type JobFileGroupRole = FileGroupRole;
+
 /** The short job record returned by default. */
 export interface JobSummary {
   /** Job id. */
