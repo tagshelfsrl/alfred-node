@@ -267,9 +267,9 @@ Changed in version 2:
 - Every field is named as Alfred sends it: `file_id`, `created_at`, `completed_at`, `correlation_id`, `text_truncated`, `below_threshold`, `classified_pages`, `pages_truncated`, `ocr_pages`, `native_pages`, `ocr_provider`. Version 1 turned them into `fileId`, `createdAt` and so on.
 - `result.answered` is a string, the classifier's raw label. Version 1 typed it as a boolean, which was wrong: it was never a boolean.
 - `result.reason` is a string, not a closed list of three values.
-- `input` has a `kind` field.
-- `Classification` is a union of three types, by `status`.
-- `status`, `error.code`, `input.kind` and `input.mode` are enums (`ClassificationStatus`, `ClassificationFailureCode`, `ClassificationInputKind`, `ClassificationInputMode`). The fields also accept any other text, and plain text still compiles.
+- `Classification.status` accepts only the three `ClassificationStatus` values: `"queued"`, `"completed"` and `"failed"`. Checking for `"completed"` gives you access to `result`; checking for `"failed"` gives you access to `error`.
+- When `input` is present, `input.kind` accepts only `ClassificationInputKind.File` or its literal, `"file"`.
+- `error.code` and `input.mode` accept the known values in `ClassificationFailureCode` and `ClassificationInputMode`, respectively, and any other string the server may return.
 
 ## Polling
 
