@@ -1,0 +1,72 @@
+name: Bug report
+description: Something does not work as expected.
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Do not include credentials, API keys or customer documents. For a security problem, read the security policy instead of opening an issue.
+  - type: input
+    id: library-version
+    attributes:
+      label: Library version
+      description: The version of @tagshelf/alfred. Run `npm ls @tagshelf/alfred` to find it.
+      placeholder: 1.1.8
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: Node version
+      description: Run `node --version` to find it.
+      placeholder: v22.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: auth
+    attributes:
+      label: How the client authenticates
+      description: Choose the method only. Never paste the credential.
+      options:
+        - API key
+        - OAuth
+        - HMAC
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: code-sample
+    attributes:
+      label: Minimal code sample
+      description: The smallest code that shows the problem. Replace any secret with a placeholder.
+      render: typescript
+    validations:
+      required: true
+  - type: textarea
+    id: error-details
+    attributes:
+      label: Error details
+      description: If an error was thrown, give its class, its `status` and its `correlationId`.
+      placeholder: |
+        Class:
+        status:
+        correlationId:
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Confirmation
+      options:
+        - label: This issue contains no credentials, API keys or customer documents.
+          required: true

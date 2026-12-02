@@ -19,11 +19,23 @@ const ok = (client: AlfredClient, calls: any[], data: any) => {
 };
 
 describe("rest: client responses", () => {
-  it("converts JSON keys to camelCase, nested too", async () => {
+  it("returns JSON exactly as Alfred sent it: no key is renamed, at any depth", async () => {
     const { client, calls } = makeClient();
-    ok(client, calls, { some_key: { inner_key: [{ deep_key: 1 }] } });
+    const payload = {
+      some_key: { inner_key: [{ deep_key: 1 }] },
+      camelKey: 2,
+      PascalKey: 3,
+      "Invoice-No": 4,
+    };
+    ok(client, calls, payload);
     const resp = await client._http.get("api/x");
-    expect(resp.data).toEqual({ someKey: { innerKey: [{ deepKey: 1 }] } });
+    expect(resp.data).toBe(payload);
+    expect(resp.data).toEqual({
+      some_key: { inner_key: [{ deep_key: 1 }] },
+      camelKey: 2,
+      PascalKey: 3,
+      "Invoice-No": 4,
+    });
   });
 
   it.each(["arraybuffer", "stream", "blob"] as const)(

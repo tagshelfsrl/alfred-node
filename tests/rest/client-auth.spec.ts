@@ -99,6 +99,83 @@ describe("rest: client authentication", () => {
       expect(header(calls[1], "Authorization")).toBe("Bearer tok1");
     });
 
+    it("labels the token request as a form, not as JSON", async () => {
+      const client = new AlfredClient(config, { oauth });
+      const calls = stub(client, handler());
+      await client._http.get("api/x");
+
+      expect(header(calls[0], "Content-Type")).toBe(
+        "application/x-www-form-urlencoded"
+      );
+      // Every other request keeps the client's JSON default.
+      expect(header(calls[1], "Content-Type")).not.toBe(
+        "application/x-www-form-urlencoded"
+      );
+    });
+
+    it("sends no one-time code unless one is configured", async () => {
+      const client = new AlfredClient(config, { oauth });
+      const calls = stub(client, handler());
+      await client._http.get("api/x");
+
+      expect(new URLSearchParams(String(calls[0].data)).has("otp")).toBe(false);
+    });
+
+    it("sends a one-time code given as text", async () => {
+      const client = new AlfredClient(config, {
+        oauth: { ...oauth, otp: "123456" },
+      });
+      const calls = stub(client, handler());
+      await client._http.get("api/x");
+
+      expect(new URLSearchParams(String(calls[0].data)).get("otp")).toBe(
+        "123456"
+      );
+    });
+
+    it("asks a one-time code function for a fresh code each time it needs a token", async () => {
+      const codes = ["111111", "222222"];
+      const otp = jest.fn(async () => codes.shift() as string);
+      const client = new AlfredClient(config, { oauth: { ...oauth, otp } });
+      let tokens = 0;
+      const calls = stub(client, (cfg) => {
+        if (cfg.url === "/token")
+          return { status: 200, data: { access_token: `tok${++tokens}` } };
+        // The first token is refused once, as an expired one would be.
+        return header(cfg, "Authorization") === "Bearer tok1"
+          ? { status: 401, data: {} }
+          : { status: 200, data: { ok: true } };
+      });
+
+      await client._http.get("api/x");
+
+      const sent = calls
+        .filter((c) => c.url === "/token")
+        .map((c) => new URLSearchParams(String(c.data)).get("otp"));
+      expect(sent).toEqual(["111111", "222222"]);
+      expect(otp).toHaveBeenCalledTimes(2);
+    });
+
+    it("leaves the code out when the function returns nothing", async () => {
+      const client = new AlfredClient(config, {
+        oauth: { ...oauth, otp: () => "" },
+      });
+      const calls = stub(client, handler());
+      await client._http.get("api/x");
+
+      expect(new URLSearchParams(String(calls[0].data)).has("otp")).toBe(false);
+    });
+
+    it("never shows the one-time code when the client is logged or serialized", () => {
+      const client = new AlfredClient(config, {
+        oauth: { ...oauth, otp: "654321" },
+      });
+
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const shown = require("util").inspect(client, { depth: 10, showHidden: true });
+      expect(shown + JSON.stringify(client)).not.toContain("654321");
+    });
+
     it("reuses the token on later requests", async () => {
       const client = new AlfredClient(config, { oauth });
       const calls = stub(client, handler());

@@ -1,10 +1,34 @@
 {
   "name": "@tagshelf/alfred",
   "version": "1.1.9",
-  "description": "TypeScript/Node library for seamless integration with Alfred's Intelligent Process Automation platform.",
+  "description": "Node.js and TypeScript client for Alfred, TagShelf's document processing platform: classify documents, extract their data and follow jobs in real time.",
   "main": "lib/index.js",
   "files": [
     "lib/"
+  ],
+  "types": "lib/index.d.ts",
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tagshelfsrl/alfred-node.git"
+  },
+  "homepage": "https://github.com/tagshelfsrl/alfred-node#readme",
+  "bugs": {
+    "url": "https://github.com/tagshelfsrl/alfred-node/issues"
+  },
+  "keywords": [
+    "alfred",
+    "tagshelf",
+    "document processing",
+    "ocr",
+    "data extraction",
+    "classification",
+    "idp",
+    "sdk",
+    "api client",
+    "typescript"
   ],
   "scripts": {
     "build": "tsc",
@@ -12,13 +36,11 @@
     "test": "jest --coverage --detectOpenHandles"
   },
   "author": "Raúl Roa",
-  "license": "ISC",
+  "license": "MIT",
   "devDependencies": {
-    "@faker-js/faker": "^8.4.1",
-    "@types/humps": "^2.0.6",
     "@types/jest": "^29.5.11",
-    "@typescript-eslint/eslint-plugin": "^7.5.0",
-    "@typescript-eslint/parser": "^7.5.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "eslint": "^8.57.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.1.3",
@@ -31,9 +53,13 @@
     "typescript": "^5.3.3"
   },
   "dependencies": {
-    "axios": "^1.6.5",
-    "form-data": "^4.0.0",
-    "humps": "^2.0.1",
-    "socket.io-client": "^4.7.5"
+    "axios": "^1.21.1",
+    "form-data": "^4.0.6",
+    "socket.io-client": "^4.8.4"
+  },
+  "overrides": {
+    "engine.io-client@6.6.x": {
+      "ws": "^8.23.1"
+    }
   }
 }
