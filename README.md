@@ -210,14 +210,15 @@ realtime.on<FileDoneEvent>(AlfredEvent.FileDone, (event) => {
   console.log("file done:", event.file_id, event.tag_name);
 });
 
-// Subscribe first, then wait for the connection, then create your jobs.
+// Subscribe first, then wait for the connection, then create the job, so that no event is missed.
 await realtime.waitUntilConnected();
-
-// When you no longer need the events:
-realtime.disconnect();
+await client.files.upload({
+  url: "https://files.example.com/invoices/invoice-1042.pdf",
+  correlation_id: "erp:invoice:INV-1042",
+});
 ```
 
-Events sent while you are disconnected are not replayed, so read the job once with `client.jobs.get` when a missed event would matter. [Real-time events](docs/realtime.md) has the event catalogue, the payloads, reconnection and the delivery guarantees.
+The open connection keeps the process running, and the callbacks are called for this job and for every later one. Call `realtime.disconnect()` to stop listening. Events sent while you are disconnected are not replayed, so read the job once with `client.jobs.get` when a missed event would matter. [Real-time events](docs/realtime.md) has the event catalogue, the payloads, reconnection and the delivery guarantees.
 
 ### Receive events at your own URL
 
@@ -283,15 +284,17 @@ const { id } = await client.classifications.create({
   ],
 });
 
-// The answer arrives later: read it until it is no longer queued.
+// The answer arrives later: read it every two seconds, for at most a minute.
 let classification = await client.classifications.get(id);
-while (classification.status === ClassificationStatus.Queued) {
+for (let tries = 1; tries < 30 && classification.status === ClassificationStatus.Queued; tries++) {
   await new Promise((resolve) => setTimeout(resolve, 2000));
   classification = await client.classifications.get(id);
 }
 
 if (classification.status === ClassificationStatus.Completed) {
   console.log(classification.result.class, classification.result.score);
+} else {
+  console.log(`Classification ${id} is ${classification.status}.`);
 }
 ```
 
