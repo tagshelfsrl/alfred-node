@@ -112,7 +112,7 @@ const client = new AlfredClient(Configuration.v1(Environment.Production), {
 });
 ```
 
-Why a function: a code is valid for one 30-second step, and Alfred accepts a code only once. A fixed string works for the first token and for nothing after it, because the client asks for a new token whenever the old one stops working. A function is called each time the client needs a token (it may be `async`), so every token request carries a fresh code.
+Why a function: a code is valid for one 30-second step, and Alfred accepts a code only once. A fixed string works for the first token and for nothing after it, because the client asks for a new token whenever the old one stops working, and a new token needs a new code. For an account with two-factor sign-in, `otp` should therefore be a function that returns a fresh code. A function is called each time the client needs a token (it may be `async`), so every token request carries a fresh code.
 
 Details:
 
@@ -126,7 +126,7 @@ Details:
 - The client does not ask for a token when you build it. It asks on the first request, with `POST /token` (form-encoded `grant_type=password`, `username`, `password` and, if you gave one, `otp`).
 - The token is kept in memory, inside the client, and reused for every later request.
 - If several requests start together, they share one token request.
-- The client does not read the token's expiry. Alfred issues tokens for 14 days. When a request is answered with 401, the client drops the token, asks for a new one and sends that request once more. It does this once per request, for any method, and it is separate from the retries described in [configuration](configuration.md#retries). If the second try is also refused, the call throws `AuthenticationError`.
+- Tokens are short-lived, and Alfred reports each token's lifetime in the `expires_in` field of the token response. The client does not read it; it renews a token only when a request is refused. When a request is answered with 401, the client drops the token, asks for a new one and sends that request once more. It does this once per request, for any method, and it is separate from the retries described in [configuration](configuration.md#retries). If the second try is also refused, the call throws `AuthenticationError`.
 - A response that holds no access token makes the call throw `ConfigurationError`.
 
 ## HMAC
